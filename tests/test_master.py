@@ -99,3 +99,23 @@ def test_review_numbers_come_from_the_owners(api):
 def test_bad_sheet_is_refused(api):
     r = api.dispatch("master_read", {"period_type": "ytd", "month": "2026-09", "text": "Name\tScore\nA\t1\n"})
     assert r["status"] == "bad" and not r["token"]
+
+
+def test_mapping_picks_the_right_columns_among_lookalikes():
+    """6.1: real sheets carry Store Type before the store name, Department before Section, Sales Budget and Net Sales before
+    Sales vs Budget, and a few percentages typed as text in a column of Excel fractions."""
+    head = ["S.No", "Emp #", "Employee Name", "Store Type", "Store Short Name", "Department", "Section", "Designation", "Sales Budget",
+            "Net Sales", "Sales vs Budget %", "Productivity %", "Shrink % vs Budget", "Stock Days (DOH)", "Leavers", "DA Cases",
+            "Customer NPS", "Rating 2024", "Rating 2025"]
+    rows = [head,
+            [1, 70000001, "X", "Hypermarket", "HM PK LAH Fortress", "Fresh Food", "FFD - Bakery", "Section Manager", 1e8, 9e7, -0.1, "12%",
+             0.105, 0.93, 1, "-", "#N/A", 4, "Unrated"],
+            [2, 70000002, "Y", "Hypermarket", "HM PK LAH Fortress", "Fresh Food", "FFD - Butchery", "Section Manager", 2e8, 2.1e8, 0.05, 0.03,
+             -0.0001, 1.3, 0, 0, 40, 3, 4]]
+    r = master.parse(Sheet("S", rows))
+    assert r["columns"]["bu"] == "Store Short Name" and r["columns"]["section"] == "Section" and r["columns"]["sales"] == "Sales vs Budget %"
+    assert r["columns"]["emp"] == "Emp #" and r["columns"]["rating"] == "Rating 2025"
+    x, y = r["rows"]
+    assert x["sales"] == -10 and x["productivity"] == 12 and y["productivity"] == 3 and x["shrink"] == 10.5 and y["stock_days"] == 130
+    assert x["store"] == "LAH Fortress" and x["section"] == "Bakery" and x["da"] is None and x["nps"] is None and x["rating"] is None
+    assert y["rating"] == 4 and x["ratings"] == {"2024": 4.0, "2025": None}

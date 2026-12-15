@@ -25,20 +25,22 @@ from .util import clean_text, norm
 
 # field: (label, header patterns on the normalised title)
 FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "emp": ("Employee No", (r"^EMP(LOYEE)? ?(NO|NUMBER|CODE|ID|#)\b", r"^EMPLOYEE NO", r"^EMP ?ID", r"^STAFF ?(NO|ID)")),
+    "emp": ("Employee No", (r"^EMP(LOYEE)? ?(NO|NUMBER|CODE|ID|#)\b", r"^EMPLOYEE NO", r"^EMP ?ID", r"^STAFF ?(NO|ID)", r"^EMP$",
+                            r"^(ORACLE|HR|PERSONNEL) ?(NO|ID|NUMBER)$")),
     "name": ("Employee Name", (r"^EMP(LOYEE)? ?NAME", r"^NAME$", r"^FULL NAME")),
     "doj": ("DOJ", (r"^DOJ$", r"DATE OF JOIN", r"JOINING")),
     "grade": ("Grade", (r"^GRADE", r"PAY ?GRADE")),
-    "bu": ("BU", (r"^BU$", r"BUSINESS UNIT", r"^STORE", r"^BRANCH")),
+    "bu": ("BU", (r"^BU$", r"BUSINESS UNIT", r"^STORE ?(SHORT )?NAME", r"^STORE(?! ?(TYPE|FORMAT|CODE|NO|ID|SIZE|CLUSTER))", r"^BRANCH")),
     "section": ("Section", (r"^SECTION", r"^SUB ?DEPT", r"^DEPARTMENT")),
     "designation": ("Designation", (r"^DESIGNATION", r"^POSITION", r"^ROLE$", r"^JOB TITLE")),
-    "sales": ("Sales vs bud.", (r"SALES",)),
+    "sales": ("Sales vs bud.", (r"SALES.*\b(VS|VAR|VARIANCE|ACH|ACHIEVEMENT|GROWTH)\b", r"SALES.*%", r"^SALES(?! ?(BUDGET|BUD|TARGET|TGT|PLAN|AMOUNT|VALUE))",
+                                r"SALES(?! ?(BUDGET|BUD|TARGET|TGT|PLAN))")),
     "productivity": ("Productivity", (r"PRODUCT[A-Z]*", r"^PROD\b")),
     "shrink": ("Shrink", (r"SHRINK",)),
     "stock_days": ("Stock days", (r"STOCK ?DAYS", r"\bDOH\b", r"DAYS OF STOCK")),
     "leavers": ("Leavers", (r"LEAVER", r"TURNOVER", r"EXITS?$")),
     "da": ("DA cases", (r"^DA\b", r"DISCIPLIN")),
-    "nps": ("NPS", (r"\bNPS\b",)),
+    "nps": ("NPS", (r"\bNPS\b", r"NET PROMOTER")),
     "rating": ("Rating", (r"RATING", r"APPRAISAL")),
     "role_since": ("Tenure in current role", (r"TENURE IN (THE )?(CURRENT )?ROLE", r"(IN )?(CURRENT )?ROLE SINCE", r"TIME IN (CURRENT )?ROLE",
                                               r"CURRENT ROLE")),
@@ -55,10 +57,9 @@ def _header(sheet: Sheet) -> tuple[int, dict[str, int]] | None:
         heads = [norm(c) for c in row]
         found: dict[str, int] = {}
         for f, (_, pats) in FIELDS.items():
-            for j, h in enumerate(heads):
-                if j in found.values() or not h:
-                    continue
-                if any(re.search(p, h) for p in pats):
+            for p in pats:                     # the most precise spelling first: "Sales vs Budget %" beats "Net Sales"
+                j = next((j for j, h in enumerate(heads) if h and j not in found.values() and re.search(p, h)), None)
+                if j is not None:
                     found[f] = j
                     break
         if all(f in found for f in ("emp", "designation")) and sum(1 for f in MEASURES if f in found) >= 3:
@@ -156,10 +157,12 @@ def parse(sheet: Sheet) -> dict:
     for f in PCT:
         if f not in col:
             continue
-        vals = [number(g(f)) for _, _, g, _ in raw]
-        nums = [x for x, p in vals if x is not None]
-        texty = any(p for _, p in vals)
-        scale[f] = 100.0 if nums and not texty and max(abs(x) for x in nums) <= 3 else 1.0
+        # only real numbers count (a cell typed as "12%" is text and already a percentage), so a column that mixes
+        # Excel percentages (0.152) with a few typed ones ("12%") is still read right. Shrink is a fraction of a percent,
+        # so 0.79 there means 0.79%: only values up to 0.3 (30%) are taken as Excel fractions.
+        nums = [float(v) for _, _, g, _ in raw for v in [g(f)] if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        limit = 0.3 if f == "shrink" else 3
+        scale[f] = 100.0 if nums and max(abs(x) for x in nums) <= limit else 1.0
     rows, seen, warnings = [], {}, []
     unknown_store, unknown_role = set(), set()
     for emp, name, g, g_idx in raw:
@@ -179,9 +182,11 @@ def parse(sheet: Sheet) -> dict:
             if f not in col:
                 vals[f] = None
                 continue
-            x, _ = number(g(f))
+            raw_v = g(f)
+            x, _ = number(raw_v)
             if x is not None and f in PCT:
-                x = round(x * scale.get(f, 1.0), 2)
+                real = isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool)
+                x = round(x * (scale.get(f, 1.0) if real else 1.0), 2)
             if f == "rating" and x is not None and x <= 0:
                 x = None                                      # 0 = not rated yet
             if f in COUNTS and x is not None:
