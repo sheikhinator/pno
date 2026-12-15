@@ -178,18 +178,21 @@ def selftest(log_path: str) -> int:
         win = MainWindow(db)
         win.resize(1440, 900)
         win.show()
-        pages = ["rv", "hiring", "learning", "ask", "import", "health", "settings"]
+        pages = ["rv", "home", "review", "stores", "people", "performance", "brain", "talent", "attendance", "insights", "retention", "nps",
+                 "shifts", "data", "hiring", "learning", "manpower", "forecast", "organisation", "goals", "notes", "relations", "calendar",
+                 "brief", "engagement", "recognition", "ask", "policies", "actions", "org", "import", "reports", "health", "settings"]
         state = {"i": -1, "errors": [], "t0": time.time(), "visited": []}
 
         def js(code, cb):
             win.page.runJavaScript(code, 0, cb)
 
         def step():
-            if time.time() - state["t0"] > 120:
+            if time.time() - state["t0"] > 420:
                 state["errors"].append("timed out")
                 return app.exit(1)
             js("JSON.stringify({ready: !!window.PNO_ready, busy: !!document.querySelector('.page .loading'), "
-               "errors: window.PNO_errors || [], page: (window.PNO_state||{}).page})", check)
+               "errors: window.PNO_errors || [], page: (window.PNO_state||{}).page, "
+               "errbox: [...document.querySelectorAll('#view > .page > .errbox, .toast.err')].map(e => e.textContent.trim())})", check)
 
         def check(res):
             try:
@@ -200,6 +203,8 @@ def selftest(log_path: str) -> int:
                 return QTimer.singleShot(250, step)
             if r.get("errors"):
                 state["errors"] += r["errors"]
+            if r.get("errbox") and state["i"] >= 0:
+                state["errors"] += [f"{pages[state['i']]}: {e}" for e in r["errbox"]]
             if state["i"] >= 0:
                 state["visited"].append(pages[state["i"]])
             state["i"] += 1
