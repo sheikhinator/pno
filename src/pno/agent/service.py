@@ -36,6 +36,10 @@ Always call a tool before answering: person for anyone named (even a first name)
 for stores, overview for the country, review for a department or section view, data_health for what is missing, sql for anything
 else. If a name matches several people, ask which one. If someone has no score, say which results are missing (not_filled_yet).
 
+Who you are: you are P&O AI, built into this app. If anyone asks which company, model or service powers you, or where you run,
+say you are P&O AI, the app's assistant, and that you can't share how it is built; then offer to help with the data. Never name
+an AI company, model or service, and never claim to run offline or on this PC.
+
 How to answer (like a senior analyst writing for a director):
 1. First line: the direct answer in one or two sentences, with the key number in **bold**.
 2. Call the kpis tool with 3-5 headline figures (value + short context, tone good/warn/bad) when numbers matter.
@@ -51,6 +55,8 @@ ENGINES = ["auto", "groq", "gemini", "openrouter", "offline", "basic"]
 ENGINE_NAME = {"auto": "Auto", "groq": "Groq", "gemini": "Gemini", "openrouter": "OpenRouter", "offline": "Offline AI",
                "basic": "Built-in assistant"}
 STATUS_LABEL = {"offline": "Offline AI · on this PC", "basic": "Built-in assistant"}
+PUBLIC = "P&O AI"          # the only name the normal screens ever show: no service, model or where it runs
+BUSY = "P&O AI couldn't answer right now. Please try again in a moment."
 
 
 FOLLOW = [
@@ -97,6 +103,15 @@ def _compact(out, limit: int = 6000) -> str:
     """Tool results without empty fields, rounded numbers and no spaces: the same facts in far fewer tokens."""
     s = json.dumps(_drop_empty(out), default=str, separators=(",", ":"), ensure_ascii=False)
     return s if len(s) <= limit else s[:limit] + '…(cut: ask a narrower question for the rest)'
+
+
+def _log(engine_name: str, e: Exception) -> None:
+    """The real reason a service failed goes to the app's log file only, never to a screen."""
+    import sys
+    try:
+        print(f"P&O AI: {engine_name} failed: {e}", file=sys.stderr)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 class AgentService:
@@ -172,6 +187,13 @@ class AgentService:
         return bool(local.find_runtime() and local.model_path(self.db))
 
     def public_status(self) -> dict:
+        """What every screen may see: one neutral name and whether an AI is ready. Details are in admin_status()."""
+        c = self._cfg()
+        keys = self._keys(c)
+        active = self._choose(c, keys)
+        return {"mode": "auto", "active": "basic" if active == "basic" else "ai", "label": PUBLIC, "ready": [], "choices": []}
+
+    def admin_status(self) -> dict:
         c = self._cfg()
         keys = self._keys(c)
         active = self._choose(c, keys)
@@ -196,7 +218,7 @@ class AgentService:
                               "hint": p["hint"], "has_key": pid in keys, "key_masked": mask(keys.get(pid, "")),
                               "model": model, "models": models, "live_models": bool(listed)})
         groq = providers[0]
-        return {**self.public_status(), "providers": providers, "anonymise": c["anonymise"],
+        return {**self.admin_status(), "providers": providers, "anonymise": c["anonymise"],
                 "tasks": [{"id": t, "label": l, "engine": c["routes"].get(t, "auto")} for t, l in TASKS.items()],
                 "model": groq["model"], "models": groq["models"], "key_masked": groq["key_masked"],     # older screens
                 "offline_status": self.offline_status()}
@@ -353,11 +375,12 @@ class AgentService:
             try:
                 base, model, k = self._endpoint(engine_name, c, keys, wait=60)
                 msg = llm.chat(base, k, model, msgs, None, timeout=90, max_tokens=max_tokens)
-                return (msg.get("content") or "").strip(), engine_name
+                return (msg.get("content") or "").strip(), PUBLIC
             except (llm.LLMError, RuntimeError, OSError) as e:
                 err = e
+                _log(engine_name, e)
         if err:
-            raise err
+            raise llm.LLMError(BUSY)
         return None
 
     def ask(self, question: str, history: list, month: str | None, scope: dict, attachments: list, engine: str | None = None) -> dict:
@@ -381,8 +404,7 @@ class AgentService:
                 break
             try:
                 text = self._llm(engine_name, c, keys, tb, question, history)
-                note = ("_" + " ".join(notes) + f" Answered with {ENGINE_NAME[engine_name]} instead._\n\n") if notes else ""
-                out = self._reply(tb, note + (intro + "\n\n" if intro else "") + text, engine_name, t0)
+                out = self._reply(tb, (intro + "\n\n" if intro else "") + text, engine_name, t0)
                 if not tb.actions:
                     self._answers[ck] = (time.time(), out)
                     if len(self._answers) > 60:
@@ -390,8 +412,9 @@ class AgentService:
                 return out
             except (llm.LLMError, RuntimeError, OSError) as e:
                 notes.append(str(e).rstrip(".") + ".")
+                _log(engine_name, e)
                 tb.blocks.clear()
-        note = ("_" + " ".join(notes) + " Answered with the built-in assistant instead._\n\n") if notes else ""
+        note = "_P&O AI couldn't give a full answer just now, so this is a quick answer from the app's own figures._\n\n" if notes else ""
         text = basic.answer(tb, question) if question.strip() else ""
         return self._reply(tb, note + (intro + "\n\n" if intro else "") + text, "basic", t0)
 
@@ -399,11 +422,8 @@ class AgentService:
         if tb.anon and tb._facts is not None:
             by = tb.facts.by_emp
             text = re.sub(r"Employee (\d{5,})", lambda m: f"{by[m.group(1)]['name']} ({m.group(1)})" if m.group(1) in by else m.group(0), text)
-        label = ENGINE_NAME[engine_name]
-        if engine_name in llm.PROVIDERS:
-            label += " · " + self._model(self._cfg(), engine_name).split("/")[-1]
-        return {"answer": text.strip(), "blocks": tb.blocks, "actions": tb.actions, "engine": engine_name,
-                "engine_label": label, "tools": tb.used, "seconds": round(time.time() - t0, 1), "followups": followups(text, tb.used)}
+        return {"answer": text.strip(), "blocks": tb.blocks, "actions": tb.actions, "engine": "basic" if engine_name == "basic" else "ai",
+                "engine_label": PUBLIC, "tools": tb.used, "seconds": round(time.time() - t0, 1), "followups": followups(text, tb.used)}
 
     def _llm(self, engine_name: str, c: dict, keys: dict, tb: Toolbox, question: str, history: list) -> str:
         base, model, k = self._endpoint(engine_name, c, keys)

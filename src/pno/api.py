@@ -751,7 +751,7 @@ class Api:
         return self._slot_result(token, kind, month if not (month or "").startswith("ytd:") else month[4:])
 
     def api_slot_ai(self, token: str, kind: str, month: str | None = None) -> dict:
-        """A second opinion on the column matches from the AI chosen for imports (offline AI works too)."""
+        """A second opinion on the column matches from P&O AI."""
         sess = self.sessions.get(token)
         if not sess or not sess.get("pick"):
             raise ValueError("This preview has expired. Please add the file again.")
@@ -804,12 +804,12 @@ class Api:
                     ops, mapping, why = repair.parse_plan(out[0], len(src.rows[0]) if src.rows else 0)
                     engine = out[1] or "AI"
             except Exception as e:  # noqa: BLE001 - the engine plans instead
-                why = f"The AI couldn't plan it ({str(e)[:80]}); P&O's own engine did."
+                why = "P&O AI couldn't plan it just now; P&O's own engine did."
         own = repair.engine_plan(src, kind)
         if not ops:
             ops, engine = own, ("P&O engine" if engine == "P&O engine" or not use_ai else f"{engine} + P&O engine")
             if use_ai and not why:
-                why = "No AI is set up (Settings → AI); P&O's own engine planned the clean-up." if engine == "P&O engine" else why
+                why = "P&O's own engine planned the clean-up." if engine == "P&O engine" else why
         elif not any(o["op"] == "header" for o in ops) and any(o["op"] == "header" for o in own):
             ops = [o for o in own if o["op"] == "header"] + ops       # the engine is sure the titles span two rows
         fixed, log = repair.apply(src, ops)
@@ -971,7 +971,7 @@ class Api:
                   '{"kind": "<type>", "mapping": {"<field>": <column number>, ...}, "why": "<one sentence>"}')
         out = self.agent.complete(prompt, system="You map HR spreadsheet columns to a fixed schema. Reply with JSON only.", max_tokens=500, task="import")
         if not out or not out[0]:
-            raise ValueError("No AI is set up. Add a key in Settings → AI, or match the columns yourself.")
+            raise ValueError("P&O AI isn't available right now. Match the columns yourself below.")
         m = re.search(r"\{.*\}", out[0], re.S)
         if not m:
             raise ValueError("The AI's answer could not be read. Match the columns yourself.")
@@ -2562,7 +2562,7 @@ class Api:
         except Exception as e:  # noqa: BLE001 - shown to the user, built-in insights still apply
             return {"engine": "basic", "text": "", "note": str(e), "insights": v["insights"]}
         if not out:
-            return {"engine": "basic", "text": "", "note": "No AI is set up (Settings → AI). Built-in insights are shown.",
+            return {"engine": "basic", "text": "", "note": "P&O AI isn't available right now. Built-in insights are shown.",
                     "insights": v["insights"]}
         text, engine_name = out
         title = next((l.split(":", 1)[1].strip() for l in text.splitlines() if l.lower().startswith("title:")), "")
@@ -2704,13 +2704,74 @@ class Api:
         return {"rows": [dict(r) for r in self.db.q("SELECT * FROM audit ORDER BY id DESC LIMIT 300")]}
 
     # ---------------------------------------------------------------- agent
+    # ---------------------------------------------------------------- admin: AI keys and settings, behind a PIN
+    _admin = False
+    _admin_fails = 0
+    _admin_wait = 0.0
+
+    def _need_admin(self) -> None:
+        if not self._admin:
+            raise ValueError("This needs the admin unlock.")
+
+    @staticmethod
+    def _admin_hash(pin: str, salt: bytes) -> str:
+        import hashlib
+        return hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt, 240_000).hex()
+
+    def api_admin_state(self) -> dict:
+        return {"has_pin": bool(self.real_db.get_setting("admin_pin", None)), "unlocked": bool(self._admin)}
+
+    def api_admin_unlock(self, pin: str = "", new_pin: str = "") -> dict:
+        """First time: set the PIN (4-12 digits). Later: the PIN opens the admin settings until P&O is closed or locked again."""
+        import secrets as _s
+        import time as _t
+        pin = str(pin or "").strip()
+        saved = self.real_db.get_setting("admin_pin", None)
+        if not saved:
+            if not re.fullmatch(r"\d{4,12}", pin):
+                raise ValueError("Choose a PIN of 4 to 12 digits.")
+            if str(new_pin or "").strip() != pin:
+                raise ValueError("The two PINs are not the same.")
+            salt = _s.token_bytes(16)
+            self.real_db.set_setting("admin_pin", {"salt": salt.hex(), "hash": self._admin_hash(pin, salt)})
+            self._admin = True
+            return {"ok": True, "unlocked": True, "created": True}
+        if _t.time() < self._admin_wait:
+            raise ValueError(f"Too many tries. Wait {int(self._admin_wait - _t.time()) + 1} seconds.")
+        if _s.compare_digest(self._admin_hash(pin, bytes.fromhex(saved["salt"])), saved["hash"]):
+            self._admin, self._admin_fails = True, 0
+            return {"ok": True, "unlocked": True}
+        self._admin_fails += 1
+        if self._admin_fails >= 5:
+            self._admin_wait, self._admin_fails = _t.time() + 60, 0
+        raise ValueError("Wrong PIN.")
+
+    def api_admin_lock(self) -> dict:
+        self._admin = False
+        return {"ok": True, "unlocked": False}
+
+    def api_admin_change_pin(self, new_pin: str = "", again: str = "") -> dict:
+        self._need_admin()
+        import secrets as _s
+        new_pin = str(new_pin or "").strip()
+        if not re.fullmatch(r"\d{4,12}", new_pin):
+            raise ValueError("Choose a PIN of 4 to 12 digits.")
+        if str(again or "").strip() != new_pin:
+            raise ValueError("The two PINs are not the same.")
+        salt = _s.token_bytes(16)
+        self.real_db.set_setting("admin_pin", {"salt": salt.hex(), "hash": self._admin_hash(new_pin, salt)})
+        return {"ok": True}
+
     def api_agent_status(self) -> dict:
+        self._need_admin()
         return self.agent.status()
 
     def api_agent_settings(self, **kw) -> dict:
+        self._need_admin()
         return self.agent.save_settings(**kw)
 
     def api_agent_test(self, provider: str | None = None, key: str | None = None, model: str | None = None) -> dict:
+        self._need_admin()
         return self.agent.test(provider, key, model)
 
     def api_agent_ask(self, question: str, history: list | None = None, month=None, scope=None, attachments=None, engine=None) -> dict:
@@ -2737,12 +2798,15 @@ class Api:
         return {"paths": paths}
 
     def api_offline_status(self) -> dict:
+        self._need_admin()
         return self.agent.offline_status()
 
     def api_offline_install(self, what: str = "all") -> dict:
+        self._need_admin()
         return self.agent.offline_install(what)
 
     def api_offline_pick_model(self) -> dict:
+        self._need_admin()
         paths = self.host.pick_files("gguf")
         return self.agent.offline_link(paths[0]) if paths else {"cancelled": True}
 

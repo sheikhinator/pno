@@ -45,6 +45,7 @@ def test_profile_export(api, tmp_path):
 
 
 def test_ai_routes(api):
+    api._admin = True
     r = api.dispatch("agent_settings", {"routes": {"learning": "gemini", "chat": "offline", "bogus": "groq"}})
     st = api.dispatch("agent_status", {})
     t = {x["id"]: x["engine"] for x in st["tasks"]}

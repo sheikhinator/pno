@@ -1342,3 +1342,5 @@ td.nw .btn+.btn{margin-left:4px}
 .mbar i{display:block;height:100%}.mbar i.good{background:#34c759}.mbar i.warn{background:#ff9f0a}.mbar i.bad{background:#ff3b30}
 td.mcell{display:flex;align-items:center;gap:8px;min-width:200px}
 .hbig{display:grid;gap:4px;align-content:center}.hbig b{font-size:44px;line-height:1}.hbig b.good{color:#1d7a35}.hbig b.warn{color:#a15c00}.hbig b.bad{color:#c0000f}.hbig small{color:var(--muted)}
+.ver{cursor:default;user-select:none;-webkit-user-select:none}
+.admin-bar .row{gap:8px}

@@ -198,7 +198,7 @@ class Learning:
                 notes.append(f"AI lessons were not added: {e}")
             if unknown_focus and not ai_engine:
                 notes.append("This topic is not in the built-in library and no AI is set up: the course uses the closest library topics. "
-                             "Add an AI key in Settings → AI to generate any topic.")
+                             "P&O AI can write any other topic when it is available.")
         exam = []
         for m in modules:
             exam.extend(q for q in m.get("quiz", []) if q["type"] in ("mcq", "tf", "calc"))
@@ -270,7 +270,7 @@ class Learning:
         out = self.api.agent.complete(f"Here is a lesson as JSON:\n{json.dumps(les, ensure_ascii=False)[:7000]}\n\n{ask} " + LESSON_SCHEMA,
                                       max_tokens=2500, task="learning")
         if not out:
-            raise ValueError("No AI is set up (Settings → AI). Lessons can still be edited by hand.")
+            raise ValueError("P&O AI isn't available right now. Lessons can still be edited by hand.")
         new = clean_lesson(_json_from(out[0]))
         if not new:
             raise ValueError("The AI's answer could not be used. Try again.")

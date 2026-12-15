@@ -168,8 +168,8 @@ function sideHtml() {
     <nav class="nav nav-bottom">${NAV_BOTTOM.map(([k, l, i]) => navBtn(k, l, i)).join("")}</nav>
     <div class="side-foot">
       ${S.init && S.init.demo ? `<button class="demo-pill" data-act="demo-off" title="Return to your own data">DEMO DATA · exit</button>` : ""}
-      <button class="ai-pill" data-go="settings" data-tab="ai"><span class="dot ${S.init && S.init.ai.active === "basic" ? "off" : ""}"></span><span>${esc(S.init ? S.init.ai.label : "AI")}</span></button>
-      <span>Offline · data stays on this PC</span><span>v${esc(S.init ? S.init.version : "")}</span>
+      <button class="ai-pill" data-go="ask"><span class="dot ${S.init && S.init.ai.active === "basic" ? "off" : ""}"></span><span>${esc(S.init ? S.init.ai.label : "AI")}</span></button>
+      <span class="ver" data-act="ver-tap">v${esc(S.init ? S.init.version : "")}</span>
       <button class="side-mini-btn" data-act="side-mini" title="Make the sidebar smaller / bigger">${document.body.classList.contains("side-mini") ? "»" : "« Smaller sidebar"}</button>
     </div>
   `;
@@ -439,7 +439,7 @@ function noData() {
     <div class="logo maf big"><img src="maf-logo.png" alt="Majid Al Futtaim"></div>
     <h2>Welcome to P&amp;O</h2>
     <p>Bring in your reports to see people, attendance and performance in one place: the employee roster, the biometric attendance (MTD),
-    the section productivity report (MTD or YTD) and the BO 200-10-05 store net sales report. Everything stays on this PC.</p>
+    the section productivity report (MTD or YTD) and the BO 200-10-05 store net sales report. Your files are stored on this PC.</p>
     <div class="row" style="justify-content:center"><button class="btn primary" data-go="import">${ic("import", 16)}Import reports</button>
     <button class="btn" data-act="demo-on">${ic("spark", 16)}Try with demo data</button></div></div></div>`;
 }
@@ -715,20 +715,14 @@ function saveChat() {
   chatStore.save(list);
 }
 const hello = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
-const engBtn = () => { const st = S.init.ai; return `<span class="dot ${st.active === "basic" ? "off" : ""}"></span>${esc(st.label)}<span class="caret">▾</span>`; };
-const ENG_DESC = { auto: "Best available, switches by itself if one fails", groq: "Fast cloud AI", gemini: "Google's models", openrouter: "GPT, Claude, Llama, DeepSeek…", offline: "Runs on this PC", basic: "No AI service, always works" };
-function engMenuHtml() {
-  const st = S.init.ai;
-  return st.choices.map(c => `<button data-act="eng-pick" data-mode="${c.id}" ${c.ready ? "" : "disabled"} aria-pressed="${st.mode === c.id}">
-      <b>${st.mode === c.id ? "✓ " : ""}${esc(c.name)}${c.id === "auto" && st.mode === "auto" ? ` <span class="chip good">${esc(st.label)}</span>` : ""}</b>
-      <small>${c.ready ? esc(ENG_DESC[c.id]) : c.id === "offline" ? "Not installed · Settings → AI" : "No key yet · add it in Settings → AI"}</small></button>`).join("")
-    + `<button data-go="settings" data-tab="ai"><b>⚙ AI settings & keys…</b><small>Add Groq, Gemini or OpenRouter keys, pick models</small></button>`;
-}
+const engBtn = () => { const st = S.init.ai; return `<span class="dot ${st.active === "basic" ? "off" : ""}"></span>${esc(st.label)}`; };
+const ENG_DESC = {};
+function engMenuHtml() { return ""; }
 async function setEngine(mode) {
   const st = await API.call("agent_settings", { mode });
-  S.init.ai = { ...S.init.ai, ...st };
+  S.init.ai = { ...S.init.ai, active: st.active === "basic" ? "basic" : "ai" };
   const b = $("#engbtn"); if (b) b.innerHTML = engBtn();
-  const pill = document.querySelector(".ai-pill"); if (pill) pill.innerHTML = `<span class="dot ${st.active === "basic" ? "off" : ""}"></span><span>${esc(st.label)}</span>`;
+  const pill = document.querySelector(".ai-pill"); if (pill) pill.innerHTML = `<span class="dot ${st.active === "basic" ? "off" : ""}"></span><span>${esc(S.init.ai.label)}</span>`;
   return st;
 }
 function composerHtml(big) {
@@ -738,7 +732,7 @@ function composerHtml(big) {
       <textarea id="askq" rows="${big ? 3 : 1}" placeholder="Ask about any store or leader: results, scores, ratings, who is missing what… or drop the master sheet"></textarea>
       <div class="cbar"><button class="cbtn" data-act="ask-attach" title="Attach files">${ic("attach", 18)}</button>
         <button class="cbtn" data-act="ask-paste" title="Paste a table">${ic("paste", 17)}</button>
-        <div class="menu-wrap"><button class="cmodel" data-act="eng-menu" title="Switch AI" id="engbtn">${engBtn()}</button><div class="cmenu up" id="engmenu" hidden></div></div>
+        <span class="cmodel" id="engbtn">${engBtn()}</span>
         <span class="spacer"></span><button class="csend" data-act="ask-send" title="Send (Enter)">${ic("send", 17)}</button></div></div>`;
 }
 PAGES.ask = async () => {
@@ -1234,7 +1228,9 @@ SETTINGS.ai = async () => {
       ${p.has_key && s.mode !== p.id ? `<button class="btn ghost" data-act="ai-mode" data-mode="${p.id}">Use ${esc(p.name)} first</button>` : ""}
       ${p.has_key ? `<button class="btn danger" data-act="prov-clear" data-p="${p.id}">Remove key</button>` : ""}
       <small style="color:var(--muted)">${p.live_models ? `${p.models.length} models from ${esc(p.name)}` : "Test the key to load the full model list"}</small></div></div>`;
-  return `<div class="panel"><div class="phd"><h2>Which AI answers</h2><span class="chip ${s.active === "basic" ? "" : "good"}">Now: ${esc(s.label)}</span></div>
+  return `<div class="panel admin-bar"><div class="phd"><h2>🔒 Admin</h2><small>Only visible after the PIN. Everyone else sees one name, P&amp;O AI.</small></div>
+      <div class="row"><button class="btn" data-act="admin-pin">Change PIN</button><button class="btn primary" data-act="admin-lock">Lock and hide</button></div></div>
+    <div class="panel"><div class="phd"><h2>Which AI answers</h2><span class="chip ${s.active === "basic" ? "" : "good"}">Now: ${esc(s.label)}</span></div>
     <div class="seg">${mode}</div>
     <small style="color:var(--muted)">Auto uses the first AI that is set up, in this order: Groq → Gemini → OpenRouter → Offline AI → built-in. Picking one puts it first; if it fails (wrong key, free limit used up, no internet) P&amp;O switches to the next one on the spot and says so in the answer. You can also switch from the chat box.</small></div>
     ${s.providers.map(prov).join("")}
@@ -1579,6 +1575,39 @@ async function afterDataChange(full) {
   render();
 }
 async function reinit() { S.init = await API.call("init"); shell(); }
+/* ---------------------------------------------------------------- admin unlock: tap the version 5 times, or Ctrl+Alt+P */
+let verTaps = [];
+async function adminOpen() {
+  if (S.admin) { S.setTab = "ai"; go("settings"); return; }
+  const st = await API.call("admin_state");
+  const first = !st.has_pin;
+  const m = modal(`<h3>${first ? "Set an admin PIN" : "Admin"}</h3><p class="muted" style="margin:0 0 12px">${first ? "Choose 4 to 12 digits. You'll need it to open these settings again." : "Enter your PIN."}</p>
+    <input class="input" id="ad-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="PIN" style="width:100%">
+    ${first ? `<input class="input" id="ad-pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Same PIN again" style="width:100%;margin-top:8px">` : ""}
+    <div class="errbox" id="ad-err" hidden style="margin-top:10px"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="ad-go">${first ? "Set PIN" : "Open"}</button></div>`);
+  const pin = $("#ad-pin", m); setTimeout(() => pin.focus(), 50);
+  const goBtn = $("#ad-go", m), err = $("#ad-err", m);
+  const submit = async () => {
+    try { await API.call("admin_unlock", { pin: pin.value, new_pin: first ? $("#ad-pin2", m).value : "" });
+      S.admin = true; closeModal(); S.setTab = "ai"; go("settings"); }
+    catch (e) { err.hidden = false; err.textContent = e.message || String(e); pin.value = ""; pin.focus(); }
+  };
+  goBtn.onclick = submit;
+  m.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+}
+document.addEventListener("keydown", e => { if (e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P")) { e.preventDefault(); adminOpen(); } });
+Object.assign(ACT, {
+  "ver-tap": () => { const t = Date.now(); verTaps = verTaps.filter(x => t - x < 3000).concat(t); if (verTaps.length >= 5) { verTaps = []; adminOpen(); } },
+  "admin-lock": async () => { await API.call("admin_lock"); S.admin = false; S.setTab = "bench"; await reinit(); render(); toast("Locked"); },
+  "admin-pin": () => {
+    const m = modal(`<h3>Change admin PIN</h3><input class="input" id="np1" type="password" inputmode="numeric" maxlength="12" placeholder="New PIN (4 to 12 digits)" style="width:100%">
+      <input class="input" id="np2" type="password" inputmode="numeric" maxlength="12" placeholder="Same PIN again" style="width:100%;margin-top:8px">
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="np-go">Save</button></div>`);
+    $("#np-go", m).onclick = async () => { await call("admin_change_pin", { new_pin: $("#np1", m).value, again: $("#np2", m).value }); closeModal(); toast("PIN changed"); };
+  },
+});
+
 
 function presentStep(dir) {
   const v = $("#view"), slides = $$(".slide, .kpis", v);
@@ -1864,7 +1893,7 @@ PAGES.data = async () => {
     <div class="grid g2">
       <div class="panel"><div class="phd"><h2>Insights</h2><small>calculated from the data</small></div><div class="dx-ins">${v.insights.map(i => `<p>${md(i)}</p>`).join("")}</div></div>
       <div class="panel"><div class="phd"><h2>AI analyst</h2><button class="btn sm primary" data-act="dx-ai">${ic("spark", 14)}Analyse with AI</button></div>
-        <div id="dx-ai" class="dx-ins">${v.ai_insights ? md(v.ai_insights) : `<p style="color:var(--muted)">The AI reads the summaries above (not the raw file) and writes what a P&amp;O director should act on. Uses the AI chosen in Settings → AI (Groq, Gemini, OpenRouter or offline).</p>`}</div></div>
+        <div id="dx-ai" class="dx-ins">${v.ai_insights ? md(v.ai_insights) : `<p style="color:var(--muted)">The AI reads the summaries above (not the raw file) and writes what a P&amp;O director should act on. Written by P&amp;O AI.</p>`}</div></div>
     </div>
     <div class="panel flush"><div class="row" style="padding:12px 14px 0;justify-content:space-between"><h2 style="margin:0">Data</h2><input class="input" id="dx-q" placeholder="Filter rows" value="${esc(S.dx.q)}" style="width:260px"></div>
       <div class="tbl-wrap" style="max-height:520px"><table class="t" id="dx-table"><thead><tr>${cols.map(c => `<th class="${c.type === "number" || c.type === "percent" ? "n" : ""}">${esc(c.name)}${c.role ? `<span class="sub">${esc(c.role.replace("_", " "))}</span>` : ""}</th>`).join("")}</tr></thead>
@@ -1893,7 +1922,7 @@ ACT["dx-ai"] = async b => {
   b.disabled = true; const box = $("#dx-ai"); box.innerHTML = `<div class="loading"><span class="spin"></span>The AI is reading the summaries…</div>`;
   try {
     const r = await call("dataset_ai", { import_id: S.dx.id });
-    box.innerHTML = r.text ? md(r.text) + `<small style="color:var(--muted)">${esc({ groq: "Groq", gemini: "Gemini", openrouter: "OpenRouter", offline: "Offline AI" }[r.engine] || "")}</small>` : `<p style="color:var(--muted)">${esc(r.note || "")}</p>`;
+    box.innerHTML = r.text ? md(r.text) + `<small style="color:var(--muted)">${r.engine && r.engine !== "basic" ? "P&amp;O AI" : ""}</small>` : `<p style="color:var(--muted)">${esc(r.note || "")}</p>`;
   } catch (e) { box.innerHTML = ""; } finally { b.disabled = false; }
 };
 
@@ -2551,7 +2580,7 @@ const TOUR = [
   ["#nav", "Everything in one menu", "Business review, stores, people, the People Brain, insights, hiring, learning and more. Hover a menu item and it starts loading before you click."],
   ["#q", "Find anything", "Search a person, a store or a command. Ctrl K jumps here from anywhere; press ? for all keyboard shortcuts."],
   ["[data-go=import]", "Bring in your reports", "Any Excel, CSV or PDF. P&O works out what each sheet is, checks it and tells you what doesn't add up. Pick the month on the calendar."],
-  [".ai-pill", "Ask P&O AI", "Ask in plain words, in English or Urdu. Choose which AI handles which kind of job in Settings → AI; confidential work can stay offline."],
+  [".ai-pill", "Ask P&O AI", "Ask in plain words, in English or Urdu. P&O AI answers from the data loaded in the app."],
   ["[data-go=insights]", "Look beyond the numbers", "People insights, the HR calendar and the weekly brief turn the data into what needs you this week."],
 ];
 function tour(i = 0) {
@@ -2829,7 +2858,7 @@ function rvExport() {
   const m = modal(`<h3>Export the review</h3><p class="muted" style="margin:0 0 12px">${esc(label)} · exactly what's on screen: scorecard, strong / weak / focus, insights, charts of the key criteria, the ${esc((DATA.rv && DATA.rv.grid_kind) || "")} heat-map and the people benchmark.</p>
     <div class="xfmt">${[["pptx", "📽️", "PowerPoint", "Slides to present, charts you can edit"], ["pdf", "📄", "PDF", "A polished report to send or print"], ["docx", "📝", "Word", "A document you can edit and add to"], ["xlsx", "📊", "Excel", "The tables with their colours"]]
       .map(([f, i, l, sub], j) => `<label class="xf"><input type="radio" name="xf" value="${f}" ${j === 0 ? "checked" : ""}><span>${i}</span><b>${l}</b><small>${sub}</small></label>`).join("")}</div>
-    <div class="setting"><div><b>Add AI insights</b><small>Five specific insights written by the AI chosen for insights in Settings → AI (only summary figures are sent). Without an AI, talking points worked out from the numbers are added.</small></div><label class="switch"><input type="checkbox" id="xf-ai" checked><span></span></label></div>
+    <div class="setting"><div><b>Add AI insights</b><small>Five specific insights written by P&amp;O AI from the summary figures. Without an AI, talking points worked out from the numbers are added.</small></div><label class="switch"><input type="checkbox" id="xf-ai" checked><span></span></label></div>
     <div class="row" style="justify-content:flex-end;gap:6px;margin-top:12px"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="xf-go">Export</button></div>`);
   m.classList.add("wide");
   $("#xf-go", m).onclick = async () => { const b = $("#xf-go", m), fmt = $("input[name=xf]:checked", m).value; b.disabled = true; b.innerHTML = `<span class="spin" style="width:14px;height:14px"></span> Preparing…`;
@@ -3259,7 +3288,7 @@ function learnForm() {
     <div style="margin-top:10px"><b style="font-size:12.5px">Topics</b> <small style="color:var(--muted)">leave empty to use the standard set for the role</small>
       <div class="hskills">${d.topics.map(t => `<label class="hsk"><input type="checkbox" data-ltopic value="${t.key}"><span>${esc(t.title)}</span></label>`).join("")}</div></div>
     <label class="dx-l" style="margin-top:10px">Or describe what to learn, or paste a JD<textarea class="input" id="lf-focus" rows="3" placeholder="e.g. New cashiers who need to handle cash, refunds and angry customers"></textarea></label>
-    <label class="switch-l" style="margin-top:10px"><input type="checkbox" id="lf-ai"> Also write extra lessons with AI (Settings → AI). Topics not in the library always use AI when it is set up.</label>
+    <label class="switch-l" style="margin-top:10px"><input type="checkbox" id="lf-ai"> Also write extra lessons with P&amp;O AI. Topics not in the library always use AI when it is set up.</label>
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" data-act="l-build">${ic("spark", 14)}Make course</button></div>`;
 }
 

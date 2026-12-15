@@ -10,6 +10,13 @@ import pytest
 from pno.agent import llm
 
 
+@pytest.fixture(autouse=True)
+def _admin(request):
+    """These tests set keys and switch AIs: the admin unlock is open for them."""
+    if "api" in request.fixturenames:
+        request.getfixturevalue("api")._admin = True
+
+
 def ask(api, q, **kw):
     r = api.dispatch("agent_ask", {"question": q, "month": "2026-09", **kw})
     assert "error" not in r, r
@@ -142,7 +149,7 @@ def test_groq_tool_loop(api, fake_groq):
         msg("The top section managers are listed below."),
     ]
     r = ask(api, "Who are the best section managers?")
-    assert r["engine"] == "groq" and r["answer"].startswith("The top section managers")
+    assert r["engine"] == "ai" and r["answer"].startswith("The top section managers")
     assert r["tools"] == ["people", "chart"]
     assert any(b["type"] == "chart" for b in r["blocks"])
     first, second = fake_groq.seen
@@ -165,7 +172,7 @@ def test_groq_failure_falls_back_to_built_in(api, fake_groq):
     api.dispatch("agent_settings", {"mode": "groq", "key": "gsk_bad_key_123456"})
     fake_groq.script = [(401, {"error": {"message": "Invalid API Key"}})]
     r = ask(api, "Give me an overview")
-    assert r["engine"] == "basic" and "not accepted" in r["answer"] and "leaders in" in r["answer"]
+    assert r["engine"] == "basic" and "couldn't give a full answer" in r["answer"] and "Groq" not in r["answer"] and "leaders in" in r["answer"]
 
 
 def test_groq_test_button(api, fake_groq):
@@ -231,7 +238,7 @@ def test_offline_ai_starts_and_answers(api, tmp_path, monkeypatch):
     assert api.dispatch("agent_status", {})["active"] == "offline"
     try:
         r = ask(api, "How are we doing?")
-        assert r["engine"] == "offline" and r["answer"] == "Offline answer from the tools." and r["tools"] == ["overview"]
+        assert r["engine"] == "ai" and r["answer"] == "Offline answer from the tools." and r["tools"] == ["overview"]
         assert local.SERVER.ready()
     finally:
         local.SERVER.stop()
@@ -262,7 +269,7 @@ def test_gemini_key_alone_answers(api, fake_groq):
     assert g["has_key"] and g["model"] == "gemini-2.5-pro" and "test_key" not in g["key_masked"]
     fake_groq.script = [msg("Sales are on budget.")]
     r = ask(api, "How are sales?")
-    assert r["engine"] == "gemini" and r["engine_label"] == "Gemini · gemini-2.5-pro"
+    assert r["engine"] == "ai" and r["engine_label"] == "P&O AI"
     assert fake_groq.seen[0]["path"].startswith("/gemini/") and fake_groq.seen[0]["body"]["model"] == "gemini-2.5-pro"
 
 
@@ -272,8 +279,8 @@ def test_failed_ai_switches_to_the_next_on_the_fly(api, fake_groq):
     assert api.dispatch("agent_status", {})["active"] == "groq"
     fake_groq.script = [(429, {"error": {"message": "rate limit"}}), msg("Turnover is highest in Karachi.")]
     r = ask(api, "Where is turnover highest?")
-    assert r["engine"] == "openrouter" and "Turnover is highest" in r["answer"]
-    assert "Groq's limit was reached" in r["answer"] and "Answered with OpenRouter instead" in r["answer"]
+    assert r["engine"] == "ai" and "Turnover is highest" in r["answer"]
+    assert "Groq" not in r["answer"] and "OpenRouter" not in r["answer"]
     second = fake_groq.seen[1]
     assert second["path"].startswith("/openrouter/") and second["title"] == "P&O" and second["auth"] == "Bearer sk-or-test-123456"
 
@@ -287,7 +294,7 @@ def test_switching_ai_is_instant_and_per_question(api, fake_groq):
                                                             "offline": api.agent.offline_ready(), "basic": True}
     fake_groq.script = [msg("From Groq.")]
     r = api.dispatch("agent_ask", {"question": "hello", "month": "2026-09", "engine": "groq"})
-    assert r["engine"] == "groq" and fake_groq.seen[0]["path"].startswith("/v1")
+    assert r["engine"] == "ai" and fake_groq.seen[0]["path"].startswith("/v1")
     assert api.dispatch("agent_status", {})["mode"] == "gemini"          # a one-question switch does not change the setting
     api.dispatch("agent_settings", {"mode": "basic"})
     assert ask(api, "How is attendance?")["engine"] == "basic"

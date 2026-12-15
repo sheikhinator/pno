@@ -2,7 +2,7 @@ name: Build PNO for Windows
 
 on:
   push:
-    branches: [main, "ccr-*"]
+    branches: [main, "ccr-*", "claude/*"]
   workflow_dispatch:
     inputs:
       include_model:

@@ -397,7 +397,7 @@ class Hiring:
                   "\n\nWrite: one line verdict; 'Strengths:' 3 bullets with evidence; 'Concerns:' up to 3 bullets; 'Ask in interview:' 2 bullets. Markdown, short.")
         out = self.api.agent.complete(prompt, max_tokens=600, task="hiring")
         if not out:
-            return {"ok": False, "message": "No AI is set up (Settings → AI). The app's own score and evidence still apply."}
+            return {"ok": False, "message": "P&O AI isn't available right now. The app's own score and evidence still apply."}
         ai = {"text": out[0], "engine": out[1], "at": now()}
         self.db.x("UPDATE applications SET ai=? WHERE id=?", (json.dumps(ai), app_id))
         return {"ok": True, **ai}
