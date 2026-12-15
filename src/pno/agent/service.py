@@ -119,6 +119,55 @@ class AgentService:
         self.api = api
         self.pending: dict[str, dict] = {}
         self._answers: dict[tuple, tuple[float, dict]] = {}
+        # Smart routing: how each AI has done lately on this PC (seconds per answer, failures). Auto puts the fastest
+        # working online AI first and parks one that just failed at the back for a few minutes.
+        self._health: dict[str, dict] = {}
+
+    PRIOR = {"groq": 2.0, "gemini": 4.0, "openrouter": 6.0}     # seconds, before anything is measured
+    COOL = 180                                                   # seconds a failed AI waits at the back of the line
+
+    def _note(self, engine_name: str, ok: bool, secs: float = 0.0) -> None:
+        h = self._health.setdefault(engine_name, {"lat": None, "fails": 0, "cool": 0.0})
+        if ok:
+            h["lat"] = secs if h["lat"] is None else round(0.6 * h["lat"] + 0.4 * secs, 2)
+            h["fails"], h["cool"] = 0, 0.0
+        else:
+            h["fails"] += 1
+            h["cool"] = time.time() + self.COOL * min(h["fails"], 3)
+
+    def _speed_order(self, names: list[str]) -> list[str]:
+        """Online AIs that work now first, fastest first; ones that just failed last (in case nothing else works)."""
+        now = time.time()
+
+        def rank(e):
+            h = self._health.get(e) or {}
+            lat = h.get("lat") if h.get("lat") is not None else self.PRIOR.get(e, 8.0)
+            return (1 if h.get("cool", 0) > now else 0, lat)
+        return sorted(names, key=rank)
+
+    def probe(self) -> dict:
+        """Ask every online AI with a key for a two-word reply, all at once, and remember who answered and how fast.
+        Run at start-up (in the background) so the first question already goes to the fastest working AI."""
+        import concurrent.futures as cf
+        c = self._cfg()
+        keys = self._keys(c)
+        pids = [p for p in llm.PROVIDERS if p in keys]
+
+        def one(pid):
+            t = time.time()
+            try:
+                llm.chat(llm.provider_url(pid), keys[pid], self._model(c, pid), [{"role": "user", "content": "Reply with: OK"}],
+                         timeout=15, max_tokens=5 if pid == "groq" else 20)
+                self._note(pid, True, time.time() - t)
+                return pid, round(time.time() - t, 2)
+            except Exception as e:  # noqa: BLE001
+                self._note(pid, False)
+                _log(pid, e)
+                return pid, None
+        if not pids:
+            return {}
+        with cf.ThreadPoolExecutor(len(pids)) as ex:
+            return dict(ex.map(one, pids))
 
     @property
     def db(self):
@@ -129,7 +178,7 @@ class AgentService:
     # models {provider: model id}, lists {provider: models the provider reported on the last Test}, anonymise.
     def _cfg(self) -> dict:
         stored = self.db.get_setting("ai", {}) or {}
-        c = {"mode": "auto", "anonymise": False, "keys": {}, "models": {}, "lists": {}, "routes": {}}
+        c = {"mode": "auto", "anonymise": False, "offline_off": False, "keys": {}, "models": {}, "lists": {}, "routes": {}}
         c.update({k: v for k, v in stored.items() if k not in ("key", "model")})
         c["keys"], c["models"], c["lists"] = dict(c["keys"] or {}), dict(c["models"] or {}), dict(c["lists"] or {})
         c["routes"] = {k: v for k, v in dict(c.get("routes") or {}).items() if k in TASKS and v in ENGINES}
@@ -139,10 +188,16 @@ class AgentService:
             c["models"]["groq"] = stored["model"]
         if c["mode"] not in ENGINES:
             c["mode"] = "auto"
+        c["offline_off"] = bool(c.get("offline_off"))
         return c
 
-    def save_settings(self, mode=None, model=None, anonymise=None, key=None, clear_key=False, provider=None, routes=None) -> dict:
+    def save_settings(self, mode=None, model=None, anonymise=None, key=None, clear_key=False, provider=None, routes=None,
+                      offline_off=None) -> dict:
         c = self._cfg()
+        if offline_off is not None:                 # the admin kill switch: never use the offline AI, only the online keys
+            c["offline_off"] = bool(offline_off)
+            if c["offline_off"]:
+                local.SERVER.stop()
         if isinstance(routes, dict):
             for t, e in routes.items():
                 if t in TASKS:
@@ -197,11 +252,12 @@ class AgentService:
         c = self._cfg()
         keys = self._keys(c)
         active = self._choose(c, keys)
-        ready = [e for e in ENGINES[1:] if self._usable(e, keys)]
+        ready = [e for e in ENGINES[1:] if self._usable(e, keys, c)]
         label = STATUS_LABEL.get(active, "")
         if active in llm.PROVIDERS:
             label = f"{llm.PROVIDERS[active]['name']} · {self._model(c, active).split('/')[-1]}"
-        return {"mode": c["mode"], "active": active, "label": label, "offline": "offline" in ready,
+        return {"mode": c["mode"], "active": active, "label": label, "offline": "offline" in ready, "offline_off": c["offline_off"],
+                "speed": {e: (h.get("lat"), h.get("cool", 0) > time.time()) for e, h in self._health.items()},
                 "groq": "groq" in keys, "gemini": "gemini" in keys, "openrouter": "openrouter" in keys,
                 "ready": ready,
                 "choices": [{"id": e, "name": ENGINE_NAME[e], "ready": e == "auto" or e in ready} for e in ENGINES]}
@@ -223,11 +279,11 @@ class AgentService:
                 "model": groq["model"], "models": groq["models"], "key_masked": groq["key_masked"],     # older screens
                 "offline_status": self.offline_status()}
 
-    def _usable(self, engine_name: str, keys: dict) -> bool:
+    def _usable(self, engine_name: str, keys: dict, c: dict | None = None) -> bool:
         if engine_name in llm.PROVIDERS:
             return engine_name in keys
         if engine_name == "offline":
-            return self.offline_ready()
+            return not (c or self._cfg()).get("offline_off") and self.offline_ready()
         return engine_name == "basic"
 
     def _chain(self, c: dict, keys: dict) -> list[str]:
@@ -236,14 +292,14 @@ class AgentService:
         Auto: every cloud AI that has a key (Groq, Gemini, OpenRouter), then the offline AI, then built-in. Choosing one AI
         puts it first; the others that are set up still stand behind it, so a failed key or a used-up free limit switches
         to the next one instead of stopping."""
-        order = list(llm.PROVIDERS) + ["offline"]
         m = c["mode"]
         if m == "basic":
             return ["basic"]
+        order = self._speed_order(list(llm.PROVIDERS)) + ["offline"]
         if m in order:
             order.remove(m)
             order.insert(0, m)
-        return [e for e in order if self._usable(e, keys)] + ["basic"]
+        return [e for e in order if self._usable(e, keys, c)] + ["basic"]
 
     def _for_task(self, c: dict, task: str | None) -> dict:
         """The settings with the AI chosen for this kind of work put first."""
@@ -355,6 +411,8 @@ class AgentService:
         return {"ok": True, "message": msg}
 
     # ---------------------------------------------------------------- asking
+    OFFLINE_SLOW = 45      # seconds the offline AI gets when an online AI stands behind it; after that the next one answers
+
     def _endpoint(self, engine_name: str, c: dict, keys: dict, wait: float | None = None) -> tuple[str, str, str]:
         if engine_name in llm.PROVIDERS:
             return llm.provider_url(engine_name), self._model(c, engine_name), keys[engine_name]
@@ -371,12 +429,20 @@ class AgentService:
         chain = [e for e in self._chain(c, keys) if e != "basic" and (allow_offline or e != "offline")]
         msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
         err: Exception | None = None
-        for engine_name in chain:
+        for i, engine_name in enumerate(chain):
+            behind = any(e in llm.PROVIDERS for e in chain[i + 1:])
+            slow = engine_name == "offline" and behind
+            t1 = time.time()
             try:
-                base, model, k = self._endpoint(engine_name, c, keys, wait=60)
-                msg = llm.chat(base, k, model, msgs, None, timeout=90, max_tokens=max_tokens)
-                return (msg.get("content") or "").strip(), PUBLIC
-            except (llm.LLMError, RuntimeError, OSError) as e:
+                base, model, k = self._endpoint(engine_name, c, keys, wait=20 if slow else 60)
+                msg = llm.chat(base, k, model, msgs, None, timeout=self.OFFLINE_SLOW if slow else (40 if behind else 90), max_tokens=max_tokens)
+                text = (msg.get("content") or "").strip()
+                if not text:
+                    raise llm.LLMError("empty answer")
+                self._note(engine_name, True, time.time() - t1)
+                return text, PUBLIC
+            except Exception as e:  # noqa: BLE001 — any failure (bad key, crash, too slow) moves on to the next AI
+                self._note(engine_name, False)
                 err = e
                 _log(engine_name, e)
         if err:
@@ -399,21 +465,28 @@ class AgentService:
         if not question.strip() and intro:
             return self._reply(tb, intro, "basic", t0)
         notes = []
-        for engine_name in self._chain(c, keys):
+        chain = self._chain(c, keys)
+        for i, engine_name in enumerate(chain):
             if engine_name == "basic":
                 break
+            slow = engine_name == "offline" and any(e in llm.PROVIDERS for e in chain[i + 1:])
+            t1 = time.time()
             try:
-                text = self._llm(engine_name, c, keys, tb, question, history)
+                text = self._llm(engine_name, c, keys, tb, question, history, slow, behind=any(e != "basic" for e in chain[i + 1:]))
+                self._note(engine_name, True, time.time() - t1)
+                tb.ensure_visuals()
                 out = self._reply(tb, (intro + "\n\n" if intro else "") + text, engine_name, t0)
                 if not tb.actions:
                     self._answers[ck] = (time.time(), out)
                     if len(self._answers) > 60:
                         self._answers.pop(next(iter(self._answers)))
                 return out
-            except (llm.LLMError, RuntimeError, OSError) as e:
+            except Exception as e:  # noqa: BLE001 — any failure (bad key, crash, too slow) moves on to the next AI
                 notes.append(str(e).rstrip(".") + ".")
                 _log(engine_name, e)
+                self._note(engine_name, False)
                 tb.blocks.clear()
+                tb.results.clear()
         note = "_P&O AI couldn't give a full answer just now, so this is a quick answer from the app's own figures._\n\n" if notes else ""
         text = basic.answer(tb, question) if question.strip() else ""
         return self._reply(tb, note + (intro + "\n\n" if intro else "") + text, "basic", t0)
@@ -425,8 +498,9 @@ class AgentService:
         return {"answer": text.strip(), "blocks": tb.blocks, "actions": tb.actions, "engine": "basic" if engine_name == "basic" else "ai",
                 "engine_label": PUBLIC, "tools": tb.used, "seconds": round(time.time() - t0, 1), "followups": followups(text, tb.used)}
 
-    def _llm(self, engine_name: str, c: dict, keys: dict, tb: Toolbox, question: str, history: list) -> str:
-        base, model, k = self._endpoint(engine_name, c, keys)
+    def _llm(self, engine_name: str, c: dict, keys: dict, tb: Toolbox, question: str, history: list, slow: bool = False,
+             behind: bool = False) -> str:
+        base, model, k = self._endpoint(engine_name, c, keys, wait=20 if slow else None)
         f = tb.facts
         ctx = ("No master sheet uploaded yet." if f.empty else
                f"Period on screen: {f.period_label}. Periods loaded: {', '.join(f.periods)}. Leaders: {len(f.leaders)} in {len(f.stores())} stores "
@@ -440,7 +514,7 @@ class AgentService:
         msgs.append({"role": "user", "content": question})
         tools = openai_tools()
         for _ in range(8):
-            msg = llm.chat(base, k, model, msgs, tools, timeout=120 if engine_name == "offline" else 60)
+            msg = llm.chat(base, k, model, msgs, tools, timeout=(self.OFFLINE_SLOW if slow else 120) if engine_name == "offline" else (30 if behind else 60))
             calls = msg.get("tool_calls") or []
             if not calls:
                 return msg.get("content") or "I could not find an answer in the data."

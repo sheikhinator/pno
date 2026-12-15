@@ -215,6 +215,16 @@ class MainWindow(QMainWindow):
         t = threading.Timer(180, lambda: _api_mod._quiet(office.auto_backup, db))
         t.daemon = True
         t.start()
+
+        # P&O AI smart routing: check which online AIs answer and how fast, at start and every 15 minutes, so each question
+        # goes to the fastest one that works right now (no keys: nothing is sent)
+        def probe_loop():
+            import time as _t
+            _t.sleep(4)
+            while True:
+                _api_mod._quiet(self.api.agent.probe)
+                _t.sleep(900)
+        threading.Thread(target=probe_loop, daemon=True).start()
         self.bridge = Bridge(self.api, self)
         self.channel = QWebChannel(self)
         self.channel.registerObject("bridge", self.bridge)

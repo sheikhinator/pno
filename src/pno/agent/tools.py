@@ -90,6 +90,7 @@ class Toolbox:
         self.blocks: list[dict] = []        # tables and charts shown under the answer
         self.actions: list[dict] = []       # changes waiting for Confirm
         self.used: list[str] = []
+        self.results: list[tuple[str, Any]] = []     # (tool, output) of the data tools, for the visuals safety net
         self._facts: Facts | None = None
 
     @property
@@ -126,7 +127,87 @@ class Toolbox:
             return {"error": f"bad arguments: {e}"}
         except Exception as e:  # noqa: BLE001 - the model gets the reason and can try another way
             return {"error": str(e)}
+        if name not in ("kpis", "chart") and isinstance(out, dict):
+            self.results.append((name, out))
         return self._hide(out) if name not in ("kpis", "chart") else out
+
+    # ---------------------------------------------------------------- visuals safety net
+    def ensure_visuals(self) -> None:
+        """Every data answer shows KPI tiles and a chart. When the AI did not draw them itself, build them here from the
+        same tool results it used (the real master-sheet figures, never made up)."""
+        has_kpi = any(b.get("type") == "kpis" for b in self.blocks)
+        has_chart = any(b.get("type") == "chart" for b in self.blocks)
+        if has_kpi and has_chart:
+            return
+        kpis, charts = [], []
+        tone = lambda v: {"good": "good", "warn": "warn", "bad": "bad"}.get((re.search(r"\((good|warn|bad)\)", str(v)) or [None, ""])[1], "")  # noqa: E731
+        val = lambda v: re.sub(r"\s*\((good|warn|bad|neutral)\)\s*$", "", str(v))  # noqa: E731
+        num = lambda v: float(m.group(0)) if (m := re.search(r"[-+]?\d+(\.\d+)?", str(v).replace(",", ""))) else None  # noqa: E731
+        for name, o in reversed(self.results):
+            try:
+                if name == "overview" and "country_results" in o:
+                    kpis = [{"label": "Leaders", "value": str(o.get("leaders", "")), "sub": f"{o.get('stores', '')} stores · {o.get('period', '')}"}]
+                    if o.get("average_score") is not None:
+                        a = o["average_score"]
+                        kpis.append({"label": "Average score", "value": f"{a:.1f}/10", "sub": f"{o.get('high', 0)} High · {o.get('low', 0)} Low",
+                                     "tone": "good" if a >= 7 else "warn" if a >= 5 else "bad"})
+                    kpis += [{"label": k, "value": val(v), "tone": tone(v)} for k, v in list(o["country_results"].items())[:4]]
+                    lg = [s for s in self.facts.league()["stores"] if s.get("store_manager_score") is not None]
+                    charts.append({"type": "chart", "kind": "hbar", "title": "Store manager score by store", "labels": [s["store"] for s in lg],
+                                   "series": [{"name": "Score", "values": [s["store_manager_score"] for s in lg]}]})
+                elif name == "stores" and o.get("stores"):
+                    st = o["stores"]
+                    sc = [s for s in st if s.get("store_manager_score") is not None]
+                    kpis = [{"label": "Stores", "value": str(len(st)), "sub": o.get("period", "")}]
+                    if sc:
+                        best, worst = max(sc, key=lambda s: s["store_manager_score"]), min(sc, key=lambda s: s["store_manager_score"])
+                        kpis += [{"label": "Best store", "value": f"{best['store_manager_score']:.1f}/10", "sub": best["store"], "tone": "good"},
+                                 {"label": "Weakest store", "value": f"{worst['store_manager_score']:.1f}/10", "sub": worst["store"], "tone": "bad" if worst["store_manager_score"] < 5 else "warn"}]
+                        charts.append({"type": "chart", "kind": "hbar", "title": "Store manager score by store", "labels": [s["store"] for s in sc],
+                                       "series": [{"name": "Score", "values": [s["store_manager_score"] for s in sc]}]})
+                    sv = [(s["store"], num(s.get("Sales vs budget"))) for s in st if num(s.get("Sales vs budget")) is not None]
+                    if sv:
+                        charts.append({"type": "chart", "kind": "hbar", "title": "Sales vs budget % by store", "labels": [x[0] for x in sv],
+                                       "series": [{"name": "Sales vs budget %", "values": [x[1] for x in sv]}]})
+                elif name == "store" and "store_results" in o:
+                    sm = o.get("store_manager") or {}
+                    kpis = ([{"label": "Store manager", "value": f"{sm['score']:.1f}/10" if sm.get("score") is not None else "—", "sub": sm.get("name", ""),
+                              "tone": "good" if (sm.get("score") or 0) >= 7 else "warn" if (sm.get("score") or 0) >= 5 else "bad"}] if sm else [])
+                    kpis += [{"label": k, "value": val(v), "tone": tone(v)} for k, v in list(o["store_results"].items())[:4]]
+                    lead = [p for p in o.get("leaders", []) if p.get("score") is not None][:15]
+                    if lead:
+                        charts.append({"type": "chart", "kind": "hbar", "title": f"{o['store']} · leader scores", "labels": [p["name"] for p in lead],
+                                       "series": [{"name": "Score", "values": [p["score"] for p in lead]}]})
+                elif name == "person" and "results" in o:
+                    s = o.get("score_out_of_10")
+                    kpis = [{"label": "Score", "value": f"{s}/10" if s is not None else "—", "sub": o.get("category") or "", "tone": "good" if (s or 0) >= 7 else "warn" if (s or 0) >= 5 else "bad"},
+                            {"label": "Rank", "value": str(o.get("rank_among_same_level") or "—"), "sub": o.get("designation", "")}]
+                    kpis += [{"label": r["criterion"], "value": r["result"], "tone": r["status"] if r["status"] in ("good", "warn", "bad") else ""} for r in o["results"][:3]]
+                    pts = [r for r in o["results"] if r.get("points_out_of_10") is not None]
+                    if pts:
+                        charts.append({"type": "chart", "kind": "hbar", "title": f"{o['name']} · points out of 10 per result", "labels": [r["criterion"] for r in pts],
+                                       "series": [{"name": "Points", "values": [r["points_out_of_10"] for r in pts]}]})
+                elif name == "people" and o.get("people"):
+                    pp = [p for p in o["people"] if p.get("score") is not None][:15]
+                    cats = {}
+                    for p in o["people"]:
+                        cats[p.get("category") or "Not scored"] = cats.get(p.get("category") or "Not scored", 0) + 1
+                    kpis = [{"label": "Leaders", "value": str(o.get("total_matching", len(o["people"]))), "sub": o.get("period", "")}]
+                    kpis += [{"label": k, "value": str(v), "tone": {"High": "good", "Good": "warn", "Low": "bad"}.get(k, "")} for k, v in cats.items()][:4]
+                    if pp:
+                        charts.append({"type": "chart", "kind": "hbar", "title": "Score out of 10", "labels": [p["name"] for p in pp],
+                                       "series": [{"name": "Score", "values": [p["score"] for p in pp]}]})
+                elif name == "review" and o.get("scorecard"):
+                    kpis = [{"label": k, "value": val(v), "tone": tone(v)} for k, v in list(o["scorecard"].items())[:5]]
+            except (KeyError, TypeError, ValueError):
+                continue
+            if kpis or charts:
+                break
+        if not has_kpi and kpis:
+            self.blocks.insert(0, {"type": "kpis", "items": [{"label": str(k["label"])[:40], "value": str(k["value"])[:24],
+                                                              "sub": str(k.get("sub") or "")[:60], "tone": k.get("tone") or ""} for k in kpis[:5]]})
+        if not has_chart and charts:
+            self.blocks.extend(charts[:2])
 
     def _no_data(self):
         return {"note": "No master sheet has been uploaded yet (Data → Master sheet)."} if self.facts.empty else None

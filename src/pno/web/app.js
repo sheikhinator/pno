@@ -1217,9 +1217,11 @@ SETTINGS.ai = async () => {
   const s = await API.call("agent_status");
   const o = s.offline_status;
   const dl = (o.downloads || []).filter(j => j.status === "running");
-  const mode = s.choices.map(c => `<button data-act="ai-mode" data-mode="${c.id}" aria-pressed="${s.mode === c.id}" ${c.ready ? "" : `title="Not set up yet"`}>${esc(c.name)}${c.id !== "auto" && c.id !== "basic" ? `<span class="rdot ${c.ready ? "on" : ""}"></span>` : ""}</button>`).join("");
+  const off = !!s.offline_off;
+  const spd = id => { const v = (s.speed || {})[id]; return !v ? "" : v[1] ? " · failed lately, tried last" : v[0] != null ? ` · ${(+v[0]).toFixed(1)} s` : ""; };
+  const mode = s.choices.filter(c => !(off && c.id === "offline")).map(c => `<button data-act="ai-mode" data-mode="${c.id}" aria-pressed="${s.mode === c.id}" ${c.ready ? "" : `title="Not set up yet"`}>${esc(c.name)}${c.id !== "auto" && c.id !== "basic" ? `<span class="rdot ${c.ready ? "on" : ""}"></span>` : ""}</button>`).join("");
   const prov = p => `<div class="panel prov ${s.active === p.id ? "live" : ""}"><div class="phd"><h2>${esc(p.name)} <small class="tag">${esc(p.tag)}</small></h2>
-      ${s.active === p.id ? '<span class="chip good">Answering now</span>' : p.has_key ? '<span class="chip">Key saved · standby</span>' : '<span class="chip">Not set up</span>'}</div>
+      ${s.active === p.id ? `<span class="chip good">Answering now${spd(p.id)}</span>` : p.has_key ? `<span class="chip">Key saved · standby${spd(p.id)}</span>` : '<span class="chip">Not set up</span>'}</div>
       <small style="color:var(--muted)">${esc(p.note)} Get a key at <b>${esc(p.signup)}</b>. Stored encrypted for this Windows user.</small>
       <div class="row"><input class="input" id="key-${p.id}" type="password" autocomplete="off" placeholder="${p.key_masked ? "Saved: " + esc(p.key_masked) : esc(p.hint)}" style="flex:1;min-width:220px">
       <input class="input" id="model-${p.id}" list="models-${p.id}" value="${esc(p.model)}" title="Pick a model or type any model id" style="min-width:230px">
@@ -1232,10 +1234,11 @@ SETTINGS.ai = async () => {
       <div class="row"><button class="btn" data-act="admin-pin">Change PIN</button><button class="btn primary" data-act="admin-lock">Lock and hide</button></div></div>
     <div class="panel"><div class="phd"><h2>Which AI answers</h2><span class="chip ${s.active === "basic" ? "" : "good"}">Now: ${esc(s.label)}</span></div>
     <div class="seg">${mode}</div>
-    <small style="color:var(--muted)">Auto uses the first AI that is set up, in this order: Groq → Gemini → OpenRouter → Offline AI → built-in. Picking one puts it first; if it fails (wrong key, free limit used up, no internet) P&amp;O switches to the next one on the spot and says so in the answer. You can also switch from the chat box.</small></div>
+    <small style="color:var(--muted)">Auto puts the fastest online AI that is working right now first (checked at start-up, every 15 minutes and on every answer), then the others, then ${off ? "" : "the offline AI, then "}the built-in assistant. Picking one puts it first. If it fails or stalls (wrong key, free limit used up, slow or no internet) P&amp;O moves to the next one on the spot, and users only ever see "P&amp;O AI".</small>
+    <div class="setting"><div><b>Use the offline AI</b><small>${off ? "Off: P&amp;O AI answers only with your online keys (Groq, Gemini, OpenRouter) and never starts the offline AI." : "On: the offline AI is used when it is set up and chosen, or when no online AI answers. If it is slow or fails, the online keys answer instead."}</small></div><label class="switch"><input type="checkbox" id="offline-on" ${off ? "" : "checked"}><span></span></label></div></div>
     ${s.providers.map(prov).join("")}
     <div class="panel"><div class="phd"><h2>Which AI does which job</h2><small>For example: courses on Gemini, anything with names on the offline AI. If the chosen AI fails, the next one answers and says so.</small></div>
-      <div class="routes">${(s.tasks || []).map(t => `<div class="setting"><div><b>${esc(t.label)}</b></div><select class="input sm" data-route="${t.id}">${[["auto", "Same as above (" + esc(s.label) + ")"], ...s.choices.filter(c => c.id !== "auto").map(c => [c.id, c.name + (c.ready ? "" : " · not set up")])].map(([v, l]) => `<option value="${v}" ${v === t.engine ? "selected" : ""}>${l}</option>`).join("")}</select></div>`).join("")}</div></div>
+      <div class="routes">${(s.tasks || []).map(t => `<div class="setting"><div><b>${esc(t.label)}</b></div><select class="input sm" data-route="${t.id}">${[["auto", "Same as above (" + esc(s.label) + ")"], ...s.choices.filter(c => c.id !== "auto" && !(off && c.id === "offline")).map(c => [c.id, c.name + (c.ready ? "" : " · not set up")])].map(([v, l]) => `<option value="${v}" ${v === t.engine ? "selected" : ""}>${l}</option>`).join("")}</select></div>`).join("")}</div></div>
     <div class="panel"><div class="phd"><h2>Privacy</h2></div>
       <div class="setting"><div><b>Send employee codes instead of names</b><small>Online AIs then never see names; P&amp;O puts the names back on your screen.</small></div><label class="switch"><input type="checkbox" id="anon" ${s.anonymise ? "checked" : ""}><span></span></label></div>
       <small style="color:var(--muted)">With an online AI (Groq, Gemini or OpenRouter), each question and the figures needed to answer it are sent to that service. Files you drop into the chat stay on this PC (only column names and 5 sample rows are shown to the AI to work out unknown layouts).</small></div>
@@ -1305,6 +1308,7 @@ AFTER.settings = () => {
   $$("[data-route]").forEach(sel => sel.onchange = async () => { await call("agent_settings", { routes: { [sel.dataset.route]: sel.value } }); toast("Saved: " + sel.closest(".setting").querySelector("b").textContent + " → " + sel.options[sel.selectedIndex].text); });
   const sum = ro => { const t = $$(`[data-w="${ro}"]`).reduce((a, i) => a + (+i.value || 0), 0); const b = $(`[data-total="${ro}"]`); if (b) b.textContent = t; };
   $$("[data-w]").forEach(i => { i.oninput = () => sum(i.dataset.w); sum(i.dataset.w); });
+  const oo = $("#offline-on"); if (oo) oo.onchange = async () => { await call("agent_settings", { offline_off: !oo.checked }); toast(oo.checked ? "Offline AI is on" : "Offline AI is off: online keys only"); render(); };
   const an = $("#anon"); if (an) an.onchange = () => call("agent_settings", { anonymise: an.checked }).then(() => toast("Saved"));
   const fm = $("#full-mode"); if (fm) fm.onchange = async () => { await call("full_mode", { on: fm.checked }); S.init.full_mode = fm.checked; applyMode(); shell(); updateSide(); toast(fm.checked ? "All modules shown" : "Review and Ask only"); };
   const bk = $("#bk-auto"); if (bk) bk.onchange = () => call("backup_auto", { on: bk.checked }).then(() => toast(bk.checked ? "Daily backups on" : "Daily backups off"));
