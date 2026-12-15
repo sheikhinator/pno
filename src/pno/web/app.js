@@ -1044,6 +1044,7 @@ PAGES.import = async () => {
   const r = M.read;
   const lv = { good: ["✓", "good"], warn: ["!", "warn"], bad: ["✕", "bad"], info: ["i", "info"] };
   return `<div class="ph"><div><h1>Data</h1><p>One upload: the master sheet. Pick its period, add the file or paste the cells, check, save. Each period is kept on its own; the Review shows the one you pick.</p></div></div>
+    ${S.init && S.init.demo ? `<div class="panel" style="border-color:var(--amber, #c80)"><div class="row" style="gap:10px;align-items:center;justify-content:space-between"><span>You're looking at demo data. A sheet saved now goes into the demo, next to the fictional people. Leave the demo first to load your own sheet.</span><button class="btn" data-act="demo-off">Leave demo</button></div></div>` : ""}
     <div class="panel"><div class="phd"><h2><span class="stepn">1</span>Which period is this sheet?</h2></div>
       <div class="mperiod"><div class="seg">${[["ytd", "Year to date"], ["mtd", "One month"]].map(([k, l]) => `<button data-act="m-type" data-t="${k}" aria-pressed="${M.type === k}">${l}</button>`).join("")}</div>
         <label class="dx-l">${M.type === "ytd" ? "January to" : "Month"}<select class="input" id="m-month">${months.map(m => `<option value="${m}" ${m === M.month ? "selected" : ""}>${ml(m)}</option>`).join("")}</select></label>

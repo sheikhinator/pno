@@ -690,6 +690,9 @@ def render_xlsx(rep: dict, path: str) -> None:
                         if s.get("colors") and len(s["series"]) == 1:
                             spec["points"] = [{"fill": {"color": c}} for c in s["colors"]]
                     ch.add_series(spec)
+                flat = [v for se in s["series"] for v in se["values"] if isinstance(v, (int, float))]
+                if flat and min(flat) >= 0:
+                    ch.set_y_axis({"min": 0, **({"max": 10} if "out of 10" in s["title"] and max(flat) <= 10 else {})})
                 ch.set_title({"name": s["title"], "name_font": {"color": BROWN, "size": 12}})
                 ch.set_legend({"position": "bottom"})
                 ch.set_size({"width": 760, "height": 380})
@@ -779,6 +782,11 @@ def render_pdf(rep: dict, path: str) -> None:
                 c.lines[i].strokeWidth = 2.2
                 from reportlab.graphics.widgets.markers import makeMarker
                 c.lines[i].symbol = makeMarker("FilledCircle", size=4, fillColor=palette[i % 4])
+            flat = [v for se in vals for v in se]
+            if flat and min(flat) >= 0:          # start at zero so a small change doesn't look like a crash
+                c.valueAxis.valueMin = 0
+                if "out of 10" in s.get("title", "") and max(flat) <= 10:
+                    c.valueAxis.valueMax, c.valueAxis.valueStep = 10, 2
         elif s["kind"] == "bar":
             c = VerticalBarChart()
             c.x, c.y, c.width, c.height = 40, 30, W - 200, h - 50
@@ -791,6 +799,8 @@ def render_pdf(rep: dict, path: str) -> None:
             if s.get("colors") and len(vals) == 1:
                 for j, col in enumerate(s["colors"]):
                     c.bars[(0, j)].fillColor = C(col)
+            if min(v for se in vals for v in se) >= 0:   # bars always start at zero
+                c.valueAxis.valueMin = 0
         else:
             c = HorizontalBarChart()
             c.x, c.y, c.width, c.height = 150, 15, W - 300, h - 25
@@ -971,6 +981,11 @@ def render_pptx(rep: dict, path: str) -> None:
             if s["kind"] == "hbar":
                 ch.plots[0].categories  # noqa: B018
                 ch.category_axis.reverse_order = True
+            flat = [v for se in s["series"] for v in se["values"] if v is not None]
+            if flat and min(flat) >= 0:              # start at zero so a small change doesn't look like a crash
+                ch.value_axis.minimum_scale = 0
+                if "out of 10" in s["title"] and max(flat) <= 10:
+                    ch.value_axis.maximum_scale = 10
             ch.font.size = Pt(11)
             ch.font.name = "Segoe UI"
         elif t == "table":

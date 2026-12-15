@@ -1130,7 +1130,7 @@ class Api:
         if not r["rows"]:
             raise ValueError("Nothing to save.")
         iid = master.save(self.db, r["rows"], sess["file"], sess["hash"], sess["ptype"], sess["pfrom"], sess["pto"])
-        self.db.set_setting("master_view", None)                  # show the newest
+        self.db.set_setting("master_view", {"type": sess["ptype"], "to": sess["pto"]})   # the sheet just saved is the one on screen
         self.db.log("import", f"master sheet {sess['file']} {sess['ptype']} {sess['pto']}")
         self.sessions.pop(token, None)
         self._po_cache = None
