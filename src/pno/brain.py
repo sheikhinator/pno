@@ -200,7 +200,7 @@ class Brain:
     def __init__(self, api):
         self.api = api
         self.db = api.db
-        self.ins = api._po()
+        self.ins = api._po_wb()          # the P&O workbook (4.x screens); the Review uses the master sheet
         self.cmap = active_map(self.db)
         self.people: dict[str, dict] = {}
         self._load()

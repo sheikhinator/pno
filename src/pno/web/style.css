@@ -1344,3 +1344,14 @@ td.mcell{display:flex;align-items:center;gap:8px;min-width:200px}
 .hbig{display:grid;gap:4px;align-content:center}.hbig b{font-size:44px;line-height:1}.hbig b.good{color:#1d7a35}.hbig b.warn{color:#a15c00}.hbig b.bad{color:#c0000f}.hbig small{color:var(--muted)}
 .ver{cursor:default;user-select:none;-webkit-user-select:none}
 .admin-bar .row{gap:8px}
+
+/* 6.1 demo polish: the Review's result tiles share one row when they fit; a slim sidebar scrollbar */
+@media (min-width:1280px){.rtiles[style*="--n"]{grid-template-columns:repeat(var(--n),minmax(0,1fr))}}
+.rtiles .rtile{min-width:0}
+.side{scrollbar-width:thin;scrollbar-color:transparent transparent}
+.side:hover{scrollbar-color:var(--line) transparent}
+.side::-webkit-scrollbar{width:6px}
+.side::-webkit-scrollbar-thumb{background:transparent;border-radius:6px}
+.side:hover::-webkit-scrollbar-thumb{background:var(--line)}
+.side::-webkit-scrollbar-track{background:transparent}
+.btn.icon-only{padding-left:8px;padding-right:8px}

@@ -191,13 +191,15 @@ function updateSide() { const sd = $(".side"); if (sd) sd.innerHTML = sideHtml()
 
 function topbar() {
   if (FULL_TOP(S.page)) return topbarFull();
+  if (!$("#top")) return;
   const back = S.page === "settings" ? `<button class="btn back" data-go="rv">${ic("back", 16)}Review</button>` : "";
   $("#top").innerHTML = `<div class="top-row">${back}<div class="crumbs"><span class="ptitle">${esc(PAGE_TITLE[S.page] || "")}</span></div><div class="spacer"></div>
     ${S.page === "rv" ? `<button class="btn hide-present" data-act="rv-update">${ic("import", 16)}Update data</button>` : ""}
     ${S.page === "rv" ? `<button class="btn hide-present" data-act="rv-export">${ic("export", 16)}Export</button><button class="btn gold hide-present" data-act="present">${ic("play", 14)}Present</button>` : ""}
-    <button class="btn ghost hide-present" data-act="rv-settings" title="Settings">⚙</button></div>`;
+    <button class="btn ghost hide-present icon-only" data-act="rv-settings" title="Settings" aria-label="Settings">${ic("settings", 16)}</button></div>`;
 }
 function topbarFull() {
+  if (!$("#top")) return;
   const o = S.opts || {};
   const sel = (key, label, list, all) => `<div class="fsel ${S.scope[key] ? "set" : ""}"><label>${label}</label><select data-scope="${key}">
       <option value="">${all}</option>${(list || []).map(x => `<option value="${esc(x.value)}" ${String(S.scope[key] || "") === String(x.value) ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></div>`;
@@ -2670,7 +2672,7 @@ PAGES.rv = async () => {
   const nf = Object.values(PF.c).filter(Boolean).length + (PF.q ? 1 : 0);
   const fsel = k => `<select class="pfsel ${PF.c[k] ? "on" : ""}" data-pf="${k}" title="Show only…"><option value="">All</option><option value="good" ${PF.c[k] === "good" ? "selected" : ""}>🟢 Green</option><option value="warn" ${PF.c[k] === "warn" ? "selected" : ""}>🟡 Amber</option><option value="bad" ${PF.c[k] === "bad" ? "selected" : ""}>🔴 Red</option><option value="none" ${PF.c[k] === "none" ? "selected" : ""}>— None</option></select>`;
   return `<div class="rhead">
-      <div><div class="rcrumbs">${crumbs.map((c, i) => i === crumbs.length - 1 ? `<b>${esc(c[0])}</b>` : `<button data-act="rv-crumb" data-i="${i}">${esc(c[0])}</button><span>›</span>`).join("")}</div>
+      <div><div class="rcrumbs">${crumbs.length === 1 && crumbs[0][0] === d.label ? "" : crumbs.map((c, i) => i === crumbs.length - 1 ? `<b>${esc(c[0])}</b>` : `<button data-act="rv-crumb" data-i="${i}">${esc(c[0])}</button><span>›</span>`).join("")}</div>
         <h1>${esc(d.label)}</h1><p class="muted">Data as of ${fmtDate(d.as_of)}${d.period_label ? " · " + esc(d.period_label) : ""}</p></div></div>
     <div class="rfilters four">
       <div class="rf"><label>Store</label><select id="rv-store" class="input"><option value="">All stores</option>${o.stores.map(x => `<option ${x === F.store ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
@@ -2680,7 +2682,7 @@ PAGES.rv = async () => {
       <div class="rf"><label>People</label><select id="rv-role" class="input"><option value="">All leaders</option>${o.roles.map(([k, l]) => `<option value="${k}" ${F.role === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       ${F.store || F.dept || F.section || F.role ? `<button class="btn sm ghost" data-act="rv-clear">Clear</button>` : ""}
     </div>
-    <div class="rtiles">${d.tiles.map(tile).join("")}</div>
+    <div class="rtiles" ${d.tiles.length <= 8 ? `style="--n:${d.tiles.length}"` : ""}>${d.tiles.map(tile).join("")}</div>
     <div class="rnotes">
       <div class="rnote good"><h3>What's strong</h3><ul>${d.notes.strong.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
       <div class="rnote bad"><h3>What's weak</h3><ul>${d.notes.weak.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>

@@ -262,7 +262,7 @@ METRICS = {"turnover": "Turnover per 100 staff", "absence": "Absence rate %", "l
 
 def drivers(api, mm=None) -> dict:
     """Across stores: which measures move together with turnover and with sales. Associations, not causes."""
-    ins = api._po()
+    ins = api._po_wb()
     if ins.empty:
         return {"available": False}
     mm = mm or _model(api)
