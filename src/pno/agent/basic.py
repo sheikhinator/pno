@@ -35,6 +35,7 @@ def _fmtn(v, d=1):
 
 def _person_answer(tb: Toolbox, p: dict) -> str:
     d = tb.facts.person(p)
+    tb.results.append(("person", d))
     sc = f"**{d['score_out_of_10']}/10 · {d['category']}**" + (f" · {d['rank_among_same_level']} {p['role'].lower()}s" if d["rank_among_same_level"] else "") \
         if d["score_out_of_10"] is not None else f"**no score yet**: {d['score_note']}"
     out = [f"**{d['name']}** · {d['designation']} · {d['store']} ({d['format']}){(' · ' + d['department']) if d['department'] and d['level'] != 'Store Manager' else ''}",
@@ -99,6 +100,8 @@ def _people_answer(tb: Toolbox, q: str) -> str | None:
     if not rows:
         return "Nobody matches that in the master sheet for " + f.period_label + "."
     label = f.criteria[crit]["label"] if crit else "Score"
+    tb.results.append(("people", {"period": f.period_label, "total_matching": len(rows),
+                                  "people": [{"name": p["name"], "score": p["score"], "category": p["category"]} for p in rows]}))
     who = {"store": "store managers", "deputy": "deputy managers", "dept": "department heads and deputy managers", "section": "section managers", "tl": "team leaders"}.get(role, "leaders")
     where = f" in {sts[0]}" if len(sts) == 1 else f" in {dept}" if dept else f" ({fmt.lower()}s)" if fmt else ""
     out = [f"**{len(rows)} {who}{where}**" + (f" · sorted by {label.lower()}" if crit else "") + f" · {f.period_label}", "",
@@ -115,6 +118,7 @@ def _people_answer(tb: Toolbox, q: str) -> str | None:
 
 def _store_answer(tb: Toolbox, st: str) -> str:
     d = tb.facts.store_view(st)
+    tb.results.append(("store", d))
     sm = d["store_manager"]
     out = [f"**{d['store']}** ({d['format']}, {d['city']}) · {d['period']}" + (f" · store manager **{sm['name']}** {_fmtn(sm['score'])}/10 ({sm['category']})" if sm else ""), "",
            "| Criterion | Result |", "|---|---|"]
@@ -139,11 +143,18 @@ def _compare_answer(tb: Toolbox, sts: list[str]) -> str:
     out.append("| Store manager | " + " | ".join(f"{v['store_manager']['name']} ({_fmtn(v['store_manager']['score'])})" if v["store_manager"] else "—" for v in views) + " |")
     out += [f"| {k} | " + " | ".join(v["store_results"].get(k, "—") for v in views) + " |" for k in keys]
     out.append("| Average leader score | " + " | ".join(_fmtn(v["average_leader_score"]) for v in views) + " |")
+    sm = [(v["store"], v["store_manager"]["score"]) for v in views if v["store_manager"] and v["store_manager"]["score"] is not None]
+    tb.blocks.append({"type": "kpis", "items": [{"label": v["store"][:40], "value": f"{v['store_manager']['score']:.1f}/10" if v["store_manager"] and v["store_manager"]["score"] is not None else "—",
+                                                 "sub": "store manager · avg leader " + _fmtn(v["average_leader_score"]), "tone": ""} for v in views]})
+    rows = [(v["store"], [float(m.group(0)) if (m := re.search(r"[-+]?\d+(\.\d+)?", v["store_results"].get(k, "") or "")) else None for k in keys]) for v in views]
+    tb.blocks.append({"type": "chart", "kind": "bar", "title": "Store results side by side", "labels": [k for k in keys if "%" in " ".join(v["store_results"].get(k, "") for v in views) and not k.startswith("Stock")],
+                      "series": [{"name": n, "values": [x for k, x in zip(keys, vals) if "%" in " ".join(v["store_results"].get(k, "") for v in views) and not k.startswith("Stock")]} for n, vals in rows]})
     return "\n".join(out)
 
 
 def _health_answer(tb: Toolbox) -> str:
     h = tb.facts.health()
+    tb.results.append(("data_health", h))
     out = [f"**{h['filled_pct']}% of results are filled** for {h['period']} ({h['people']} leaders).", "", "| Criterion | Filled |", "|---|---|"]
     out += [f"| {k} | {v} |" for k, v in h["by_criterion"].items()]
     if h["who_is_missing_what"]:
@@ -167,6 +178,7 @@ def _how_answer(tb: Toolbox) -> str:
 
 def _overview_answer(tb: Toolbox) -> str:
     o = tb.facts.overview()
+    tb.results.append(("overview", o))
     out = [f"**{o['leaders']} leaders in {o['stores']} stores · average score {_fmtn(o['average_score'])}/10** ({o['period']}): "
            f"{o['high']} High, {o['good']} Good, {o['low']} Low, {o['not_scored']} not scored.", "", "| Country result | |", "|---|---|"]
     out += [f"| {k} | {v} |" for k, v in o["country_results"].items()]
@@ -189,6 +201,8 @@ def _review_answer(tb: Toolbox, q: str) -> str | None:
     if r.get("empty"):
         return None
     C = r["criteria"]
+    tb.results.append(("review", {"view": r["label"], "scorecard": {C[t["key"]]["label"]: f"{review.fmt(t['key'], t['value'])} ({t['status']})" for t in r["tiles"] if t["value"] is not None},
+                                  "next_level": {g["name"]: {C[c["key"]]["label"]: review.fmt(c["key"], c["value"]) for c in g["cells"] if c["value"] is not None} for g in r["grid"]}}))
     out = [f"**{r['label']}** · {tb.facts.period_label}", "", "| Criterion | Result | |", "|---|---|---|"]
     out += [f"| {C[t['key']]['label']} | {review.fmt(t['key'], t['value'])} | {_DOT[t['status']]} |" for t in r["tiles"] if t["value"] is not None]
     out += ["", "**What's strong**"] + [f"- {x}" for x in r["notes"]["strong"]] + ["", "**What's weak**"] + [f"- {x}" for x in r["notes"]["weak"]]
@@ -315,6 +329,10 @@ def answer(tb: Toolbox, question: str) -> str:
     if ppl and not (len(sts) == 1 and not role_in(ql) and not _RANK_RX.search(ql)):
         return ppl
     if len(sts) == 1:
+        if any(re.search(rx, ql) for rx, _ in _DEPT_WORDS):     # a department inside one store: that department's review
+            rv = _review_answer(tb, q)
+            if rv:
+                return rv
         return _store_answer(tb, sts[0])
     rv = _review_answer(tb, q)
     if rv:

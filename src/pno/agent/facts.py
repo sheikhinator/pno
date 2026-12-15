@@ -162,11 +162,21 @@ class Facts:
 
     def stores_in_text(self, text: str) -> list[str]:
         t = norm(text)
-        out = []
+        hit: dict[str, set] = {}
         for s in self.stores():
             words = [w for w in norm(s).split() if len(w) > 2 and w not in ("LAH", "ISL", "KCH", "FAI", "GUJ", "MALL", "CITY", "MARKAZ", "DHA")]
-            if norm(s) in t or any(re.search(rf"\b{re.escape(w)}\b", t) for w in words):
-                out.append(s)
+            got = {w for w in words if re.search(rf"\b{re.escape(w)}\b", t)}
+            if norm(s) in t:
+                got |= set(words) | {"*"}
+            if got:
+                hit[s] = got
+        # a store named only by words that a better-matched store also has is not meant: "Lucky One Myli" is the Myli unit,
+        # not every Myli; "Lucky One" is the store, not also its "Lucky One · Myli" unit
+        out = []
+        for s, got in hit.items():
+            if any(o != s and got <= g and (len(g) > len(got) or len(norm(o)) < len(norm(s))) for o, g in hit.items()):
+                continue
+            out.append(s)
         return out
 
     # ---------------------------------------------------------------- views

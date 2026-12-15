@@ -489,6 +489,7 @@ class AgentService:
                 tb.results.clear()
         note = "_P&O AI couldn't give a full answer just now, so this is a quick answer from the app's own figures._\n\n" if notes else ""
         text = basic.answer(tb, question) if question.strip() else ""
+        tb.ensure_visuals()
         return self._reply(tb, note + (intro + "\n\n" if intro else "") + text, "basic", t0)
 
     def _reply(self, tb: Toolbox, text: str, engine_name: str, t0: float) -> dict:

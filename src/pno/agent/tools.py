@@ -167,7 +167,7 @@ class Toolbox:
                                        "series": [{"name": "Score", "values": [s["store_manager_score"] for s in sc]}]})
                     sv = [(s["store"], num(s.get("Sales vs budget"))) for s in st if num(s.get("Sales vs budget")) is not None]
                     if sv:
-                        charts.append({"type": "chart", "kind": "hbar", "title": "Sales vs budget % by store", "labels": [x[0] for x in sv],
+                        charts.append({"type": "chart", "kind": "hbar", "tone": "signed", "title": "Sales vs budget % by store", "labels": [x[0] for x in sv],
                                        "series": [{"name": "Sales vs budget %", "values": [x[1] for x in sv]}]})
                 elif name == "store" and "store_results" in o:
                     sm = o.get("store_manager") or {}
@@ -199,6 +199,23 @@ class Toolbox:
                                        "series": [{"name": "Score", "values": [p["score"] for p in pp]}]})
                 elif name == "review" and o.get("scorecard"):
                     kpis = [{"label": k, "value": val(v), "tone": tone(v)} for k, v in list(o["scorecard"].items())[:5]]
+                    nl = o.get("next_level") or {}
+                    for crit in list(o["scorecard"])[:2]:
+                        pts = [(g, num(c.get(crit))) for g, c in nl.items() if num(c.get(crit)) is not None]
+                        if len(pts) >= 2:
+                            charts.append({"type": "chart", "kind": "hbar", "tone": "signed" if "vs" in crit else "", "title": f"{o.get('view', '')} · {crit}", "labels": [x[0] for x in pts],
+                                           "series": [{"name": crit, "values": [x[1] for x in pts]}]})
+                elif name == "data_health" and o.get("by_criterion"):
+                    fp = o.get("filled_pct")
+                    kpis = [{"label": "Results filled", "value": f"{fp}%", "sub": f"{o.get('people', '')} leaders · {o.get('period', '')}",
+                             "tone": "good" if (fp or 0) >= 90 else "warn" if (fp or 0) >= 70 else "bad"}]
+                    pc = [(k, num(re.search(r"\((\d+)%\)", v).group(1)) if re.search(r"\((\d+)%\)", str(v)) else None) for k, v in o["by_criterion"].items()]
+                    pc = [x for x in pc if x[1] is not None]
+                    if pc:
+                        low = min(pc, key=lambda x: x[1])
+                        kpis.append({"label": "Least filled", "value": f"{low[1]:.0f}%", "sub": low[0], "tone": "bad" if low[1] < 70 else "warn"})
+                        charts.append({"type": "chart", "kind": "hbar", "title": "Filled % by result", "labels": [x[0] for x in pc],
+                                       "series": [{"name": "Filled %", "values": [x[1] for x in pc]}]})
             except (KeyError, TypeError, ValueError):
                 continue
             if kpis or charts:
