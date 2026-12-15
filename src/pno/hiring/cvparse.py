@@ -49,6 +49,20 @@ LEVELS = [  # (rank, label, words)
     (2, "Team leader / supervisor", ["team leader", "team lead", "supervisor", "shift leader", "shift incharge", "senior associate", "incharge", "in-charge"]),
     (1, "Associate", ["associate", "sales person", "salesman", "sales officer", "cashier", "stocker", "helper", "assistant", "executive", "officer", "clerk"]),
 ]
+ACTING = ["assistant department manager", "assistant department head", "asst. department manager", "asst department manager",
+          "deputy department manager", "deputy department head", "assistant section manager", "assistant manager", "asst. manager"]
+
+
+def _rank(text: str) -> int:
+    """Seniority of one line or title. 'Assistant department manager' is below a department head, so it counts one step lower."""
+    t = text.lower()
+    for w in ACTING:
+        if re.search(rf"\b{re.escape(w)}\b", t):
+            base = next((r for r, _, words in LEVELS if any(re.search(rf"\b{re.escape(x)}\b", w) for x in words if x != "assistant")), 2)
+            return max(1, base - 1)
+    return next((rank for rank, _, words in LEVELS if any(re.search(rf"\b{re.escape(x)}\b", t) for x in words)), 0)
+
+
 EDUCATION = [(5, "Master's", r"\b(m\.?b\.?a\b|masters?\b|m\.?com\b|m\.?sc\b|m\.a\.?\b|m\.s\.?\b|ms\s*\(|ms in\b|mphil)"), (4, "Bachelor's", r"\b(bachelor|b\.?com|bba|b\.?sc|b\.?s\b|b\.?a\b|bs\(|bs\s|b\.?e\b|graduat)"),
              (3, "Intermediate", r"\b(intermediate|f\.?a\b|f\.?sc|i\.?com|hssc|a.?levels?|dae)"), (2, "Matric", r"\b(matric|ssc|o.?levels?)")]
 CITIES = ["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Gujranwala", "Multan", "Sialkot", "Peshawar", "Hyderabad",
@@ -151,7 +165,7 @@ def jobs(text: str, today: date | None = None) -> list[dict[str, Any]]:
             level = 0
             for near in (line, lines[i + 1] if i + 1 < len(lines) else "", lines[i - 1] if i else ""):
                 nl = near.lower()
-                level = next((rank for rank, _, words in LEVELS if any(re.search(rf"\b{re.escape(w)}\b", nl) for w in words)), 0)
+                level = _rank(nl)
                 if level:
                     break
             title = next((label for rank, label, words in LEVELS if rank == level), "") if level else ""
@@ -196,7 +210,8 @@ def parse(text: str, file_name: str = "") -> dict[str, Any]:
         total = float(m.group(1)) if m else None
     skills = {k: [w for w in words if w in low] for k, words in SKILLS.items()}
     skills = {k: v for k, v in skills.items() if v}
-    top_level = max([j["level"] for j in js] + [next((r for r, _, w in LEVELS if any(x in low for x in w)), 0)])
+    # job titles decide; the whole text is only a fallback (it can mention other roles, e.g. "reported to the store manager")
+    top_level = max([j["level"] for j in js] or [0]) or _rank(" ".join(text.splitlines()[:12]))
     edu = next(((rank, label) for rank, label, rx in EDUCATION if re.search(rx, low)), (0, ""))
     city = next((c for c in CITIES if re.search(rf"\b{c.lower()}\b", low)), "")
     team = [int(n) for pair in re.findall(r"team of (\d{1,3})|(?:managed|supervised|led|leading) (?:a team of )?(\d{1,3}) "

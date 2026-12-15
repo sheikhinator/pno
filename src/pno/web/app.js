@@ -952,7 +952,8 @@ const CHAT_ACTS = {
 /* data health: is everything in for the month, and can the numbers be trusted? */
 const HSTAT = { ok: ["In", "good"], derived: ["Worked out", "info"], older: ["Older period only", "warn"], stale: ["Old", "warn"], missing: ["Missing", "bad"] };
 PAGES.health = async () => {
-  const H = await API.call("master_health", { import_id: S.healthId || null });
+  let H = await API.call("master_health", { import_id: S.healthId || null });
+  if (H.empty && S.healthId) { S.healthId = null; H = await API.call("master_health", { import_id: null }); }   // that sheet was replaced: show the one on screen
   if (H.empty) return `<div class="ph"><div><h1>Data health</h1><p>No master sheet loaded yet.</p></div></div><div class="panel"><div class="empty">Add the master sheet on the first tab.</div></div>`;
   S.healthId = H.id;
   const col = p => p >= 95 ? "good" : p >= 60 ? "warn" : "bad";
