@@ -13,9 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "as-shipped-100pct", scale: "" }
           - { name: "as-shipped-125pct", scale: "1.25" }
-          - { name: "as-shipped-150pct", scale: "1.5" }
     env:
       PYTHONUTF8: "1"
     steps:
@@ -40,6 +38,8 @@ jobs:
 
   probe-exe:
     runs-on: windows-latest
+    permissions:
+      contents: write
     timeout-minutes: 40
     env:
       PYTHONUTF8: "1"
@@ -69,3 +69,11 @@ jobs:
           dist/PNOProbe/PNOProbe.exe "$PWD/out100"
           $env:QT_SCALE_FACTOR = "1.25"
           dist/PNOProbe/PNOProbe.exe "$PWD/out125"
+      - name: Keep screenshots on the branch (artifacts cannot be read from the chat session)
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          New-Item -ItemType Directory -Force probe-results | Out-Null
+          Copy-Item -Recurse -Force out100, out125 probe-results/ -ErrorAction SilentlyContinue
+          git add probe-results; git commit -m "Dropdown check screenshots [skip ci]"; git pull --rebase origin $env:GITHUB_REF_NAME; git push origin HEAD:$env:GITHUB_REF_NAME

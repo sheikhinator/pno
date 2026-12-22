@@ -113,11 +113,17 @@ def after(i, name, r, before, xy):
     out(f'{name}: checking')
     shot(f"{i:02d}-{name.replace(' ','_')}-after")
     now = windows()
+    drawn = []
+    for w in QGuiApplication.topLevelWindows():   # is the popup actually painted (text on it), or an empty box?
+        if w.isVisible() and w is not win.windowHandle():
+            g = w.geometry(); img = QGuiApplication.primaryScreen().grabWindow(0, g.x(), g.y(), g.width(), g.height()).toImage()
+            cols = {img.pixel(x, y) for x in range(0, img.width(), 3) for y in range(0, img.height(), 3)}
+            drawn.append(len(cols))
     new = [w for w in now if w not in before]
     def got(res):
         st = json.loads(res or "{}")
         rec = {"name": name, "found": True, "options": r["n"], "click_at": xy, "new_windows": new, **st}
-        rec["popup_opened"] = bool(new)
+        rec["popup_opened"] = bool(new); rec["popup_colours"] = drawn
         results.append(rec); out(json.dumps(rec))
         key_escape()
         QTimer.singleShot(500, next_target)
