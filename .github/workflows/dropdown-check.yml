@@ -1,0 +1,79 @@
+name: Dropdown check (Windows, real mouse)
+
+on:
+  push:
+    branches: [claude/project-thread-yzfixr]
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "source-125pct", scale: "1.25" }
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt pyautogui pillow
+      - name: Click dropdowns with the real mouse
+        shell: pwsh
+        run: |
+          if ("${{ matrix.scale }}") { $env:QT_SCALE_FACTOR = "${{ matrix.scale }}" }
+          python tools/dropdown_probe.py "$PWD/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.name }}
+          path: out/
+
+  probe-exe:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: python -m pip install -r requirements-dev.txt pyautogui pillow
+      - name: Package the probe exactly like PNO.exe (same recipe)
+        run: pyinstaller packaging/probe.spec --noconfirm --distpath dist --workpath build
+      - name: What Qt pieces the package holds
+        shell: pwsh
+        run: |
+          $q = "dist/PNOProbe/_internal/PySide6"
+          Get-ChildItem $q -Directory | ForEach-Object Name
+          Get-ChildItem $q -Filter "Qt6Quick*.dll" | ForEach-Object Name
+          Get-ChildItem $q -Filter "Qt6Qml*.dll" | ForEach-Object Name
+          if (Test-Path "$q/qml") { Get-ChildItem "$q/qml" -Directory | ForEach-Object Name }
+      - name: Click dropdowns in the packaged app, 100% and 125%
+        shell: pwsh
+        run: |
+          $env:PROBE_PY = (Get-Command python).Source
+          dist/PNOProbe/PNOProbe.exe "$PWD/out100"
+          $env:QT_SCALE_FACTOR = "1.25"
+          dist/PNOProbe/PNOProbe.exe "$PWD/out125"
+      - name: Keep screenshots on the branch (artifacts cannot be read from the chat session)
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          New-Item -ItemType Directory -Force probe-results | Out-Null
+          Copy-Item -Recurse -Force out100, out125 probe-results/ -ErrorAction SilentlyContinue
+          git add probe-results; git commit -m "Dropdown check screenshots [skip ci]"; git pull --rebase origin $env:GITHUB_REF_NAME; git push origin HEAD:$env:GITHUB_REF_NAME

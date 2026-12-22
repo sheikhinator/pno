@@ -1,0 +1,342 @@
+[
+ {
+  "name": "Store, typing to find",
+  "found": true,
+  "options": 16,
+  "click_at": [
+   681,
+   149
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT",
+   "focus:SELECT",
+   "blur:SELECT.pdd-open",
+   "focus:INPUT",
+   "mousedown:SELECT.pdd-open(prevented)",
+   "mouseup:SELECT.pdd-open",
+   "click:SELECT.pdd-open"
+  ],
+  "active": "INPUT",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 16,
+  "pdd_filter": true,
+  "typed": "fort",
+  "shown": [
+   "Fortress"
+  ],
+  "target": {
+   "x": 557.5750045776367,
+   "y": 156.67500591278076,
+   "text": "Fortress"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Fortress",
+  "value_after": "Fortress",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
+  "name": "City",
+  "found": true,
+  "options": 6,
+  "click_at": [
+   460,
+   149
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT",
+   "focus:SELECT",
+   "blur:SELECT.pdd-open",
+   "focus:DIV.pdd",
+   "mousedown:SELECT.pdd-open(prevented)",
+   "mouseup:SELECT.pdd-open",
+   "click:SELECT.pdd-open"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 6,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "All cities",
+   "Faisalabad",
+   "Gujranwala",
+   "Islamabad",
+   "Karachi",
+   "Lahore"
+  ],
+  "target": {
+   "x": 399.5374984741211,
+   "y": 142.32499980926514,
+   "text": "Faisalabad"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Faisalabad",
+  "value_after": "Faisalabad",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
+  "name": "Store",
+  "found": true,
+  "options": 2,
+  "click_at": [
+   676,
+   149
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT",
+   "focus:SELECT",
+   "blur:SELECT.pdd-open",
+   "focus:DIV.pdd",
+   "mousedown:SELECT.pdd-open(prevented)",
+   "mouseup:SELECT.pdd-open",
+   "click:SELECT.pdd-open"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 2,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "All stores",
+   "Lyallpur Galleria"
+  ],
+  "target": {
+   "x": 557.5750045776367,
+   "y": 142.32499980926514,
+   "text": "Lyallpur Galleria"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Lyallpur Galleria",
+  "value_after": "Lyallpur Galleria",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
+  "name": "Dept",
+  "found": true,
+  "options": 8,
+  "click_at": [
+   930,
+   194
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT",
+   "focus:SELECT",
+   "blur:SELECT.pdd-open",
+   "focus:DIV.pdd",
+   "mousedown:SELECT.pdd-open(prevented)",
+   "mouseup:SELECT.pdd-open",
+   "click:SELECT.pdd-open"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 8,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "All departments",
+   "01 \u00b7 Consumer Goods",
+   "02 \u00b7 Fresh Food",
+   "03 \u00b7 Light Household",
+   "04 \u00b7 Heavy Household",
+   "05 \u00b7 Textile",
+   "11 \u00b7 Central Cashier Office",
+   "99 \u00b7 Services"
+  ],
+  "target": {
+   "x": 740.275016784668,
+   "y": 179.17500591278076,
+   "text": "01 \u00b7 Consumer Goods"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "01 \u00b7 Consumer Goods",
+  "value_after": "01 \u00b7 Consumer Goods",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
+  "name": "Month",
+  "found": true,
+  "options": 2,
+  "click_at": [
+   501,
+   248
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT#month",
+   "focus:SELECT#month",
+   "blur:SELECT#month.pdd-open",
+   "focus:DIV.pdd",
+   "mousedown:SELECT#month.pdd-open(prevented)",
+   "mouseup:SELECT#month.pdd-open",
+   "click:SELECT#month.pdd-open"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 2,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "September 2026",
+   "August 2026"
+  ],
+  "target": {
+   "x": 417.3750228881836,
+   "y": 221.57499980926514,
+   "text": "August 2026"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "August 2026",
+  "value_after": "August 2026",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
+  "name": "Org page store",
+  "found": true,
+  "options": 1,
+  "click_at": [
+   494,
+   442
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT",
+   "focus:SELECT",
+   "blur:SELECT.pdd-open",
+   "focus:DIV.pdd",
+   "mousedown:SELECT.pdd-open(prevented)",
+   "mouseup:SELECT.pdd-open",
+   "click:SELECT.pdd-open"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 1,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "Lyallpur Galleria"
+  ],
+  "target": {
+   "x": 411.23751068115234,
+   "y": 347.2249937057495,
+   "text": "Lyallpur Galleria"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Lyallpur Galleria",
+  "value_after": "Lyallpur Galleria",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
+  "name": "Data sheet picker",
+  "found": true,
+  "options": 1,
+  "click_at": [
+   1126,
+   206
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT#dx-pick.input",
+   "focus:SELECT#dx-pick.input",
+   "blur:SELECT#dx-pick.input",
+   "focus:DIV.pdd",
+   "mousedown:SELECT#dx-pick.input(prevented)",
+   "mouseup:SELECT#dx-pick.input",
+   "click:SELECT#dx-pick.input"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 1,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "Store KPI \u00b7 General \u00b7 288 rows"
+  ],
+  "target": {
+   "x": 892.1750030517578,
+   "y": 159.60000896453857,
+   "text": "Store KPI \u00b7 General \u00b7 288 rows"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Store KPI \u00b7 General \u00b7 288 rows",
+  "value_after": "Store KPI \u00b7 General \u00b7 288 rows",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
+  "name": "Department in the New vacancy window",
+  "found": true,
+  "options": 7,
+  "click_at": [
+   951,
+   321
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT#hv-dept.input",
+   "focus:SELECT#hv-dept.input",
+   "blur:SELECT#hv-dept.input",
+   "focus:DIV.pdd",
+   "mousedown:SELECT#hv-dept.input(prevented)",
+   "mouseup:SELECT#hv-dept.input",
+   "click:SELECT#hv-dept.input"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 7,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "Whole store / from the section",
+   "Consumer Goods",
+   "Fresh Food",
+   "Light Household",
+   "Heavy Household",
+   "Textile",
+   "Health & Beauty"
+  ],
+  "target": {
+   "x": 746.7500381469727,
+   "y": 282.125018119812,
+   "text": "Consumer Goods"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Consumer Goods",
+  "value_after": "Consumer Goods",
+  "list_closed": true,
+  "pick_worked": true
+ }
+]
