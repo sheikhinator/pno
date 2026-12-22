@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "source-150pct", scale: "1.5" }
+          - { name: "source-125pct", scale: "1.25" }
     env:
       PYTHONUTF8: "1"
     steps:
