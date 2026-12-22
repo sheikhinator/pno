@@ -1,0 +1,26 @@
+frozen=True, PySide6 6.11.2, platform windows, flags='--disable-logging --log-level=3 ', scale=1.25, passthrough=True
+City: clicking at 460,149
+City: clicked
+City: checking
+{"name": "City", "found": true, "options": 6, "click_at": [460, 149], "new_windows": ["QWindow:QQuickWidgetClassWindow:2099209:320,132,95x156"], "events": ["pointerdown:SELECT", "mousedown:SELECT", "focus:SELECT", "mouseup:SELECT", "click:SELECT"], "active": "SELECT", "same_node": true, "popup_opened": true, "popup_colours": [155]}
+Store: clicking at 681,149
+Store: clicked
+Store: checking
+{"name": "Store", "found": true, "options": 16, "click_at": [681, 149], "new_windows": ["QWindow:QQuickWidgetClassWindow:2099209:478,132,134x412"], "events": ["pointerdown:SELECT", "mousedown:SELECT", "focus:SELECT", "mouseup:SELECT", "click:SELECT"], "active": "SELECT", "same_node": true, "popup_opened": true, "popup_colours": [312]}
+Dept: clicking at 939,149
+Dept: clicked
+Dept: checking
+{"name": "Dept", "found": true, "options": 9, "click_at": [939, 149], "new_windows": ["QWindow:QQuickWidgetClassWindow:2099209:668,132,167x232"], "events": ["pointerdown:SELECT", "mousedown:SELECT", "focus:SELECT", "mouseup:SELECT", "click:SELECT"], "active": "SELECT", "same_node": true, "popup_opened": true, "popup_colours": [312]}
+Month: clicking at 501,199
+Month: clicked
+Month: checking
+{"name": "Month", "found": true, "options": 2, "click_at": [501, 199], "new_windows": ["QWindow:QQuickWidgetClassWindow:2099209:338,173,127x53"], "events": ["pointerdown:SELECT#month", "mousedown:SELECT#month", "focus:SELECT#month", "mouseup:SELECT#month", "click:SELECT#month"], "active": "SELECT", "same_node": true, "popup_opened": true, "popup_colours": [121]}
+Org page store: clicking at 498,395
+Org page store: clicked
+Org page store: checking
+{"name": "Org page store", "found": true, "options": 15, "click_at": [498, 395], "new_windows": ["QWindow:QQuickWidgetClassWindow:2099209:332,0,149x303"], "events": ["pointerdown:SELECT", "mousedown:SELECT", "focus:SELECT", "mouseup:SELECT", "click:SELECT"], "active": "SELECT", "same_node": true, "popup_opened": true, "popup_colours": [318]}
+Data sheet picker: clicking at 1126,206
+Data sheet picker: clicked
+Data sheet picker: checking
+{"name": "Data sheet picker", "found": true, "options": 1, "click_at": [1126, 206], "new_windows": ["QWindow:QQuickWidgetClassWindow:2099209:798,180,206x27"], "events": ["pointerdown:SELECT#dx-pick.input", "mousedown:SELECT#dx-pick.input", "focus:SELECT#dx-pick.input", "mouseup:SELECT#dx-pick.input", "click:SELECT#dx-pick.input"], "active": "SELECT", "same_node": true, "popup_opened": true, "popup_colours": [12]}
+POPUPS OPENED: 6/6
