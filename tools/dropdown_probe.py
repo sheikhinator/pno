@@ -45,8 +45,12 @@ TARGETS = [  # (page, css selector, name)
     ("home", "#month", "Month"),
     ("org", '.page select[data-scope]', "Org page store"),
     ("data", "#dx-pick", "Data sheet picker"),
+    ("home", "#probe-modal-sel", "Dropdown in a window"),
 ]
+PREP = {"Dropdown in a window": "modal('<h3>Dropdown test</h3><label class=\"dx-l\">Leave type<select class=\"input\" id=\"probe-modal-sel\">'"
+        " + ['Annual Leave','Sick Leave','Casual Leave','Other'].map(x => '<option>' + x + '</option>').join('') + '</select></label>')"}
 results = []
+SEL = {n: sel for _, sel, n in TARGETS}
 
 def click(x, y):
     # a separate process, like a person's mouse: the app's own window loop keeps running while the click happens
@@ -85,6 +89,8 @@ def next_target():
         return finish()
     i, (page, sel, name) = queue.pop(0)
     def at_page():
+        if name in PREP:
+            js(PREP[name], lambda _: None)
         js(HOOK, lambda _: QTimer.singleShot(400, lambda: locate(i, sel, name)))
     js(f"go('{page}'); 1", lambda _: QTimer.singleShot(800, lambda: wait_ready(at_page)))
 
@@ -123,16 +129,34 @@ def after(i, name, r, before, xy):
     def got(res):
         st = json.loads(res or "{}")
         rec = {"name": name, "found": True, "options": r["n"], "click_at": xy, "new_windows": new, **st}
-        rec["popup_opened"] = bool(new); rec["popup_colours"] = drawn
-        results.append(rec); out(json.dumps(rec))
-        key_escape()
-        QTimer.singleShot(500, next_target)
-    js("JSON.stringify({events: window.__probe, active: (document.activeElement||{}).tagName, "
-       "same_node: document.contains(window.__el)})", got)
+        rec["native_popup_window"] = bool(new); rec["popup_colours"] = drawn
+        rec["list_opened"] = bool(st.get("pdd"))
+        if not st.get("pdd") or not st.get("target"):
+            results.append(rec); out(json.dumps(rec)); key_escape(); return QTimer.singleShot(500, next_target)
+        t = st["target"]
+        gp = win.view.mapToGlobal(QPoint(round(t["x"]), round(t["y"])))
+        dpr = win.view.devicePixelRatioF() if sys.platform == "win32" else 1
+        click(round(gp.x() * dpr), round(gp.y() * dpr))
+        def picked(res2):
+            st2 = json.loads(res2 or "{}")
+            rec["picked"] = t["text"]; rec["value_after"] = st2.get("val"); rec["list_closed"] = not st2.get("pdd")
+            rec["pick_worked"] = st2.get("val") == t["text"] and not st2.get("pdd")
+            shot(f"{i:02d}-{name.replace(' ','_')}-picked")
+            results.append(rec); out(json.dumps(rec))
+            js("document.querySelector('.modal') && closeModal(); 1", lambda _: QTimer.singleShot(800, next_target))
+        QTimer.singleShot(2500, lambda: js(f"JSON.stringify((() => {{ const s = document.querySelector('{SEL[name]}'); "
+            "return {val: s && s.selectedOptions[0] && s.selectedOptions[0].textContent.trim(), pdd: !!document.querySelector('.pdd')}; })())", picked))
+    js("""JSON.stringify((() => { const b = document.querySelector('.pdd'); let target = null;
+        if (b) { const its = [...b.querySelectorAll('.pdd-i')].filter(e => !e.hidden && !e.classList.contains('off'));
+          const it = its.find(e => !e.classList.contains('sel')) || its[0];
+          if (it) { const r = it.getBoundingClientRect(); target = {x: r.left + r.width/2, y: r.top + r.height/2, text: it.textContent.trim()}; } }
+        return {events: window.__probe, active: (document.activeElement||{}).tagName, same_node: document.contains(window.__el),
+                pdd: !!b, pdd_items: b ? b.querySelectorAll('.pdd-i').length : 0, pdd_filter: !!(b && b.querySelector('.pdd-f input')), target}; })())""", got)
 
 def finish():
     (OUT / "results.json").write_text(json.dumps(results, indent=1))
-    ok = sum(1 for r in results if r.get("popup_opened")); out(f"POPUPS OPENED: {ok}/{len(results)}")
+    ok = sum(1 for r in results if r.get("list_opened")); good = sum(1 for r in results if r.get("pick_worked"))
+    out(f"LISTS OPENED: {ok}/{len(results)}; PICKS WORKED: {good}/{len(results)}")
     app.exit(0)
 
 QTimer.singleShot(1500, lambda: wait_ready(lambda: QTimer.singleShot(1500, next_target)))
