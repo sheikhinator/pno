@@ -1,5 +1,45 @@
 [
  {
+  "name": "Store, typing to find",
+  "found": true,
+  "options": 16,
+  "click_at": [
+   546,
+   126
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT",
+   "focus:SELECT",
+   "blur:SELECT.pdd-open",
+   "focus:INPUT",
+   "mousedown:SELECT.pdd-open(prevented)",
+   "mouseup:SELECT.pdd-open",
+   "click:SELECT.pdd-open"
+  ],
+  "active": "INPUT",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 16,
+  "pdd_filter": true,
+  "typed": "fort",
+  "shown": [
+   "Fortress"
+  ],
+  "target": {
+   "x": 558.171875,
+   "y": 158.8515625,
+   "text": "Fortress"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Fortress",
+  "value_after": "Fortress",
+  "list_closed": true,
+  "pick_worked": true
+ },
+ {
   "name": "City",
   "found": true,
   "options": 6,
@@ -22,6 +62,15 @@
   "pdd": true,
   "pdd_items": 6,
   "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "All cities",
+   "Faisalabad",
+   "Gujranwala",
+   "Islamabad",
+   "Karachi",
+   "Lahore"
+  ],
   "target": {
    "x": 399.734375,
    "y": 143.8984375,
@@ -58,6 +107,11 @@
   "pdd": true,
   "pdd_items": 2,
   "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "All stores",
+   "Lyallpur Galleria"
+  ],
   "target": {
    "x": 558.171875,
    "y": 143.8984375,
@@ -94,6 +148,17 @@
   "pdd": true,
   "pdd_items": 8,
   "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "All departments",
+   "01 \u00b7 Consumer Goods",
+   "02 \u00b7 Fresh Food",
+   "03 \u00b7 Light Household",
+   "04 \u00b7 Heavy Household",
+   "05 \u00b7 Textile",
+   "11 \u00b7 Central Cashier Office",
+   "99 \u00b7 Services"
+  ],
   "target": {
    "x": 741.078125,
    "y": 180.7421875,
@@ -130,6 +195,11 @@
   "pdd": true,
   "pdd_items": 2,
   "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "September 2026",
+   "August 2026"
+  ],
   "target": {
    "x": 417.578125,
    "y": 224.7421875,
@@ -166,6 +236,10 @@
   "pdd": true,
   "pdd_items": 1,
   "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "Lyallpur Galleria"
+  ],
   "target": {
    "x": 411.4375,
    "y": 351.7734375,
@@ -202,6 +276,10 @@
   "pdd": true,
   "pdd_items": 1,
   "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "Store KPI \u00b7 General \u00b7 288 rows"
+  ],
   "target": {
    "x": 896.1796875,
    "y": 160.3671875,
@@ -216,7 +294,49 @@
   "pick_worked": true
  },
  {
-  "name": "Dropdown in a window",
-  "found": false
+  "name": "Department in the New vacancy window",
+  "found": true,
+  "options": 7,
+  "click_at": [
+   764,
+   263
+  ],
+  "new_windows": [],
+  "events": [
+   "pointerdown:SELECT#hv-dept.input",
+   "focus:SELECT#hv-dept.input",
+   "blur:SELECT#hv-dept.input",
+   "focus:DIV.pdd",
+   "mousedown:SELECT#hv-dept.input(prevented)",
+   "mouseup:SELECT#hv-dept.input",
+   "click:SELECT#hv-dept.input"
+  ],
+  "active": "DIV",
+  "same_node": true,
+  "pdd": true,
+  "pdd_items": 7,
+  "pdd_filter": false,
+  "typed": null,
+  "shown": [
+   "Whole store / from the section",
+   "Consumer Goods",
+   "Fresh Food",
+   "Light Household",
+   "Heavy Household",
+   "Textile",
+   "Health & Beauty"
+  ],
+  "target": {
+   "x": 749.0859375,
+   "y": 282.6796875,
+   "text": "Consumer Goods"
+  },
+  "native_popup_window": false,
+  "popup_colours": [],
+  "list_opened": true,
+  "picked": "Consumer Goods",
+  "value_after": "Consumer Goods",
+  "list_closed": true,
+  "pick_worked": true
  }
 ]
