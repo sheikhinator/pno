@@ -3,10 +3,12 @@
     python tools/dropdown_probe.py OUTDIR
 Env: PROBE_FLAGS (extra chromium flags), PROBE_NO_PASSTHROUGH=1, QT_SCALE_FACTOR etc.
 """
-import json, os, subprocess, sys, tempfile, time
+import json, os, subprocess, sys, tempfile, time, faulthandler
+faulthandler.dump_traceback_later(200, exit=True)
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+PY = os.environ.get("PROBE_PY") or sys.executable   # inside a packaged exe, clicks go through the system Python
 sys.path.insert(0, str(ROOT / "src"))
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 os.environ["PNO_HOME"] = tempfile.mkdtemp(prefix="pno-probe-")
@@ -29,7 +31,7 @@ LOG = open(OUT / "probe.log", "w", encoding="utf-8")
 def out(m):
     LOG.write(m + "\n"); LOG.flush(); print(m, flush=True)
 
-out(f"PySide6 {PSV}, platform {QGuiApplication.platformName()}, flags={os.environ['QTWEBENGINE_CHROMIUM_FLAGS']!r}, "
+out(f"frozen={getattr(sys, 'frozen', False)}, PySide6 {PSV}, platform {QGuiApplication.platformName()}, flags={os.environ['QTWEBENGINE_CHROMIUM_FLAGS']!r}, "
     f"scale={os.environ.get('QT_SCALE_FACTOR','')}, passthrough={not os.environ.get('PROBE_NO_PASSTHROUGH')}")
 db = Database(Path(os.environ["PNO_HOME"]) / "pno.sqlite3"); load_demo(db)
 db.set_setting("tour_done", True) if hasattr(db, "set_setting") else None
@@ -47,12 +49,12 @@ TARGETS = [  # (page, css selector, name)
 results = []
 
 def click(x, y):
-    import pyautogui
-    pyautogui.FAILSAFE = False
-    pyautogui.moveTo(x, y, duration=0.15); pyautogui.click()
+    # a separate process, like a person's mouse: the app's own window loop keeps running while the click happens
+    subprocess.Popen([PY, "-c", "import pyautogui as p; p.FAILSAFE=False; "
+                      f"p.moveTo({x},{y},duration=0.15); p.click()"])
 
 def key_escape():
-    import pyautogui; pyautogui.press("esc")
+    subprocess.Popen([PY, "-c", "import pyautogui as p; p.FAILSAFE=False; p.press('esc')"])
 
 def shot(name):
     scr = QGuiApplication.primaryScreen()
@@ -68,7 +70,7 @@ def js(code, cb):
 
 HOOK = """(() => { if (window.__probe) return 1; window.__probe = [];
  ['mousedown','mouseup','click','focus','blur','change','pointerdown'].forEach(t => document.addEventListener(t, e => {
-   if (e.target && e.target.tagName === 'SELECT') window.__probe.push(t + (e.defaultPrevented ? '(prevented)' : ''));
+   const el = e.target || {}; window.__probe.push(t + ':' + (el.tagName||'?') + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '') + (e.defaultPrevented ? '(prevented)' : ''));
  }, true)); return 1; })()"""
 
 queue = list(enumerate(TARGETS))
@@ -89,7 +91,8 @@ def next_target():
 def locate(i, sel, name):
     code = f"""JSON.stringify((() => {{ const s = document.querySelector('{sel}'); if (!s) return null;
       s.scrollIntoView({{block:'center'}}); const r = s.getBoundingClientRect(); window.__probe.length = 0; window.__el = s;
-      return {{x: r.left + r.width/2, y: r.top + r.height/2, w: r.width, h: r.height, n: s.options.length, dpr: devicePixelRatio,
+      const c = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
+      return {{on_top: c === s ? 'the dropdown itself' : (c ? c.tagName + '.' + c.className : null), x: r.left + r.width/2, y: r.top + r.height/2, w: r.width, h: r.height, n: s.options.length, dpr: devicePixelRatio,
                zoom: (window.visualViewport||{{}}).scale}}; }})())"""
     js(code, lambda r: do_click(i, name, json.loads(r or "null")))
 
@@ -101,10 +104,13 @@ def do_click(i, name, r):
     gp = win.view.mapToGlobal(QPoint(round(r["x"]), round(r["y"])))
     dpr = win.view.devicePixelRatioF() if sys.platform == "win32" else 1
     x, y = round(gp.x() * dpr), round(gp.y() * dpr)
+    out(f'{name}: clicking at {x},{y}')
     click(x, y)
-    QTimer.singleShot(1200, lambda: after(i, name, r, before, (x, y)))
+    out(f'{name}: clicked')
+    QTimer.singleShot(2500, lambda: after(i, name, r, before, (x, y)))
 
 def after(i, name, r, before, xy):
+    out(f'{name}: checking')
     shot(f"{i:02d}-{name.replace(' ','_')}-after")
     now = windows()
     new = [w for w in now if w not in before]
