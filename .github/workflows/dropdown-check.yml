@@ -1,0 +1,39 @@
+name: Dropdown check (Windows, real mouse)
+
+on:
+  push:
+    branches: [claude/project-thread-yzfixr]
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "as-shipped-100pct", scale: "" }
+          - { name: "as-shipped-125pct", scale: "1.25" }
+          - { name: "as-shipped-150pct", scale: "1.5" }
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt pyautogui pillow
+      - name: Click dropdowns with the real mouse
+        shell: pwsh
+        run: |
+          if ("${{ matrix.scale }}") { $env:QT_SCALE_FACTOR = "${{ matrix.scale }}" }
+          python tools/dropdown_probe.py "$PWD/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.name }}
+          path: out/

@@ -1,0 +1,128 @@
+"""Open PNO on demo data in a real window, click dropdowns with real OS mouse input, record whether a popup list opens.
+
+    python tools/dropdown_probe.py OUTDIR
+Env: PROBE_FLAGS (extra chromium flags), PROBE_NO_PASSTHROUGH=1, QT_SCALE_FACTOR etc.
+"""
+import json, os, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
+os.environ["PNO_HOME"] = tempfile.mkdtemp(prefix="pno-probe-")
+
+from pno.app import _qt_env
+_qt_env()
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] += " " + os.environ.get("PROBE_FLAGS", "")
+from PySide6 import __version__ as PSV
+from PySide6.QtCore import QPoint, QTimer, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication
+if not os.environ.get("PROBE_NO_PASSTHROUGH"):
+    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+app = QApplication(sys.argv[:1])
+from pno.api import load_demo
+from pno.db import Database
+from pno.window import MainWindow
+
+LOG = open(OUT / "probe.log", "w", encoding="utf-8")
+def out(m):
+    LOG.write(m + "\n"); LOG.flush(); print(m, flush=True)
+
+out(f"PySide6 {PSV}, platform {QGuiApplication.platformName()}, flags={os.environ['QTWEBENGINE_CHROMIUM_FLAGS']!r}, "
+    f"scale={os.environ.get('QT_SCALE_FACTOR','')}, passthrough={not os.environ.get('PROBE_NO_PASSTHROUGH')}")
+db = Database(Path(os.environ["PNO_HOME"]) / "pno.sqlite3"); load_demo(db)
+db.set_setting("tour_done", True) if hasattr(db, "set_setting") else None
+win = MainWindow(db)
+win.move(20, 20); win.resize(1400, 860); win.show(); win.raise_(); win.activateWindow()
+
+TARGETS = [  # (page, css selector, name)
+    ("home", 'select[data-scope="city"]', "City"),
+    ("home", 'select[data-scope="store_id"]', "Store"),
+    ("home", 'select[data-scope="dept"]', "Dept"),
+    ("home", "#month", "Month"),
+    ("org", '.page select[data-scope]', "Org page store"),
+    ("data", "#dx-pick", "Data sheet picker"),
+]
+results = []
+
+def click(x, y):
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.moveTo(x, y, duration=0.15); pyautogui.click()
+
+def key_escape():
+    import pyautogui; pyautogui.press("esc")
+
+def shot(name):
+    scr = QGuiApplication.primaryScreen()
+    scr.grabWindow(0).save(str(OUT / f"{name}.png"))
+
+def windows():
+    return [f"{type(w).__name__}:{w.objectName() or '-'}:{w.flags().value if hasattr(w.flags(),'value') else int(w.flags())}:"
+            f"{w.geometry().x()},{w.geometry().y()},{w.geometry().width()}x{w.geometry().height()}"
+            for w in QGuiApplication.topLevelWindows() if w.isVisible()]
+
+def js(code, cb):
+    win.page.runJavaScript(code, 0, cb)
+
+HOOK = """(() => { if (window.__probe) return 1; window.__probe = [];
+ ['mousedown','mouseup','click','focus','blur','change','pointerdown'].forEach(t => document.addEventListener(t, e => {
+   if (e.target && e.target.tagName === 'SELECT') window.__probe.push(t + (e.defaultPrevented ? '(prevented)' : ''));
+ }, true)); return 1; })()"""
+
+queue = list(enumerate(TARGETS))
+
+def wait_ready(then, n=0):
+    js("JSON.stringify({r: !!window.PNO_ready, busy: !!document.querySelector('.page .loading')})",
+       lambda r: then() if (json.loads(r or "{}").get("r") and not json.loads(r or "{}").get("busy")) or n > 120
+       else QTimer.singleShot(250, lambda: wait_ready(then, n + 1)))
+
+def next_target():
+    if not queue:
+        return finish()
+    i, (page, sel, name) = queue.pop(0)
+    def at_page():
+        js(HOOK, lambda _: QTimer.singleShot(400, lambda: locate(i, sel, name)))
+    js(f"go('{page}'); 1", lambda _: QTimer.singleShot(800, lambda: wait_ready(at_page)))
+
+def locate(i, sel, name):
+    code = f"""JSON.stringify((() => {{ const s = document.querySelector('{sel}'); if (!s) return null;
+      s.scrollIntoView({{block:'center'}}); const r = s.getBoundingClientRect(); window.__probe.length = 0; window.__el = s;
+      return {{x: r.left + r.width/2, y: r.top + r.height/2, w: r.width, h: r.height, n: s.options.length, dpr: devicePixelRatio,
+               zoom: (window.visualViewport||{{}}).scale}}; }})())"""
+    js(code, lambda r: do_click(i, name, json.loads(r or "null")))
+
+def do_click(i, name, r):
+    if not r:
+        results.append({"name": name, "found": False}); out(f"{name}: not found on page"); return next_target()
+    before = windows()
+    shot(f"{i:02d}-{name.replace(' ','_')}-before")
+    gp = win.view.mapToGlobal(QPoint(round(r["x"]), round(r["y"])))
+    dpr = win.view.devicePixelRatioF() if sys.platform == "win32" else 1
+    x, y = round(gp.x() * dpr), round(gp.y() * dpr)
+    click(x, y)
+    QTimer.singleShot(1200, lambda: after(i, name, r, before, (x, y)))
+
+def after(i, name, r, before, xy):
+    shot(f"{i:02d}-{name.replace(' ','_')}-after")
+    now = windows()
+    new = [w for w in now if w not in before]
+    def got(res):
+        st = json.loads(res or "{}")
+        rec = {"name": name, "found": True, "options": r["n"], "click_at": xy, "new_windows": new, **st}
+        rec["popup_opened"] = bool(new)
+        results.append(rec); out(json.dumps(rec))
+        key_escape()
+        QTimer.singleShot(500, next_target)
+    js("JSON.stringify({events: window.__probe, active: (document.activeElement||{}).tagName, "
+       "same_node: document.contains(window.__el)})", got)
+
+def finish():
+    (OUT / "results.json").write_text(json.dumps(results, indent=1))
+    ok = sum(1 for r in results if r.get("popup_opened")); out(f"POPUPS OPENED: {ok}/{len(results)}")
+    app.exit(0)
+
+QTimer.singleShot(1500, lambda: wait_ready(lambda: QTimer.singleShot(1500, next_target)))
+QTimer.singleShot(240000, lambda: (out("TIMEOUT"), finish()))
+app.exec()
